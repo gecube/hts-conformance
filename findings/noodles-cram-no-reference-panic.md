@@ -70,3 +70,7 @@ reference: a library should return an error.
 Catch the panic (`std::panic::catch_unwind`) around record iteration and report "unable to fetch reference", or check
 before reading that the repository has every @SQ the file uses. For case 1 there is no workaround without a
 reference: give the reader a repository whose adapter returns any sequence (the bases are stored, so it is not used).
+
+## Checked by the lead (12 Dec 2026)
+
+noodles-cram 0.104 panics as described. On master (ad0c2e85, after d38c3864 "cram/io: Return error on missing reference sequence") the panic is gone, but the bug is not: with an empty repository, a `no_ref=1` CRAM whose slice holds reads of two references (own file, samtools 1.25) gives r1, r2, then "missing reference sequence"; htslib reads all three without a reference. A single-reference `no_ref=1` CRAM reads fine on master.

@@ -43,3 +43,7 @@ result is byte-identical to samtools' on the corpus. Marked `// findings/noodles
 
 No issue asks for a builder (`search/issues?q=repo:zaeleus/noodles+is:issue+gzi`, `gzi+index+build`,
 `bgzip+index`); #103 (closed) added reading `.gzi` files.
+
+## Checked by the lead (12 Dec 2026)
+
+Public API of noodles-bgzf 0.54 `gzi`: `fs::read`, `fs::write`, `io::Reader::read_index`, `io::Writer::write_index`, async variants, `Index::query`, `From<Vec<(u64, u64)>>`, and `bgzf::fs::read_associated_index`; nothing builds an index from a BGZF stream. No commits to noodles-bgzf/src/gzi on master since 3 Dec.

@@ -59,3 +59,7 @@ several chains and isolated programs, and headers edited by hand or filtered (`s
 
 No issue found (`search/issues?q=repo:zaeleus/noodles+is:issue+programs+add`, `PP+panic`, `previous+program`,
 `add_program`, `PG+chain`).
+
+## Checked by the lead (12 Dec 2026)
+
+Own program over noodles 0.121 (sam 0.95) and own input `@PG ID:samtools PN:samtools PP:gone`: `programs_mut().add` panics ("no entry found for key"); samtools warns and adds `samtools.1`. Chain naming with `bwa <- samtools` plus an isolated `picard`: noodles adds `samtools-picard` and `samtools-samtools`, samtools one `samtools.1` (spec-allowed). No commits to noodles-sam/src/header on master since the 0.95 release (3 Dec); no upstream issue found.

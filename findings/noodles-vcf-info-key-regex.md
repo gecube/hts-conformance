@@ -45,3 +45,7 @@ use `-` in keys. A port of `bcftools view` over the noodles writer cannot pass t
 
 Format INFO keys with the port's own writer (the key as read), or apply the 4.3 check only when
 `header.file_format() >= 4.3` and report the record, not half of it.
+
+## Checked by the lead (12 Dec 2026)
+
+Own program, own VCFv4.1 input with `1000g2015aug_all` and `GERP++_RS`: the writer fails "invalid info" after the first seven columns, RecordBuf and lazy alike; bcftools warns and writes the line. No commits to noodles-vcf/src/io/writer on master since 3 Dec.

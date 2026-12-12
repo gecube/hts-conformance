@@ -64,3 +64,7 @@ VCF 4.3 encoding (older htslib, as `vcf_file.bcf` shows, and other BCF writers t
 
 Read BCF through the lazy `bcf::Record` (it infers the phasing) or, after `record_bufs`, rewrite the first allele's
 phasing from the others when `header.file_format() < 4.4` before writing.
+
+## Checked by the lead (12 Dec 2026)
+
+Own program, own input (VCFv4.2, GT `.`, `0|1`, `1`, converted by bcftools 1.25): RecordBuf -> VCF writer fails "invalid samples" after writing the first nine columns; the lazy path and bcftools print `.  0|1  1`. The failing sample is the missing haploid `.` (bytes `00 81`). With the GT bytes patched to the VCF 4.3 encodings `02 05` (0|1) and `04 81` (1), RecordBuf fails on each, lazy and bcftools read them. No commits to noodles-bcf/src/record on master since 3 Dec.

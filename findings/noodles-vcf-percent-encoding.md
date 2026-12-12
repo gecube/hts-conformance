@@ -42,3 +42,7 @@ VCF 4.0-4.2 files. A `bcftools view` port built on the noodles writer turns ever
 
 Write VCF records through the port's own INFO formatter (copy String values verbatim) when the header's file format
 is < 4.3, or always, to match bcftools.
+
+## Checked by the lead (12 Dec 2026)
+
+Own program, own input: `EXP=missense|A,synonymous|B` (Number=1 String) comes out as `missense|A%2Csynonymous|B` through RecordBuf and lazy records, in a VCFv4.2 file and in a VCFv4.4 file; bcftools keeps the comma in both. No commits to noodles-vcf/src/io/writer on master since 3 Dec.
