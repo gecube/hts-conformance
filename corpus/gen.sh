@@ -5,6 +5,9 @@
 #   synth/   synthetic BAMs (corpus/synth.py): small.bam (10k reads) and big.bam (SYNTH_N reads, default 1M), sorted + .bai
 #   bad/     damaged files for quickcheck and error paths
 #   manifest.tsv  name, path, kind, indexed
+#   pe/ md/  paired-end synthetic BAMs (synth_pe.py) as an aligner writes them, and markdup-ready (fixmate -m, sorted)
+#   fastq/   FASTQ for import (synth_fq.py, and samtools' own test FASTQ)
+# `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus.
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -12,6 +15,8 @@ root=${here:h}
 S=$root/oracle/prefix/bin/samtools
 src=$root/oracle/src
 data=$here/data
+part=${1:-all}
+if [[ $part == all ]]; then
 rm -rf "$data" && mkdir -p "$data"/{up,sorted,synth,bad}
 # A copy that costs no space where the filesystem can clone (APFS; btrfs/XFS on Linux), a plain copy elsewhere.
 if [[ $OSTYPE == darwin* ]]; then clone() { cp -c "$@"; } else clone() { cp --reflink=auto "$@"; } fi
@@ -65,6 +70,33 @@ done
 python3 -I "$here/synth_fa.py" "$data/fasta" ${SYNTH_FA:-20000000}
 for b in w60 big; do "$root/oracle/prefix/bin/bgzip" -c "$data/fasta/$b.fa" > "$data/fasta/$b.fa.gz"; done
 for f in $data/fasta/*.(fa|fa.gz); do "$S" faidx "$f" 2>/dev/null || rm -f "$f.fai" "$f.gzi"; done
+fi
+
+# Slice 3: paired-end data (collate, fixmate, markdup, fastq) and FASTQ (import).
+rm -rf "$data"/{pe,md,pebig,mdbig,fastq}
+mkdir -p "$data"/{pe,md,pebig,mdbig,fastq}
+python3 -I "$here/synth_pe.py" 15000 11 | "$S" view -b --no-PG -o "$data/pe/small.bam" -
+python3 -I "$here/synth_pe.py" 3000 12 binned | "$S" view -b --no-PG -o "$data/pe/binned.bam" -
+python3 -I "$here/synth_pe.py" edge | "$S" view -b --no-PG -o "$data/pe/edge.bam" -
+# Name-sorted (strnum order) rather than grouped as written.
+"$S" sort -n --no-PG -o "$data/pe/namesorted.bam" "$data/pe/small.bam"
+python3 -I "$here/synth_pe.py" ${SYNTH_PE_N:-480000} 13 binned | "$S" view -b -@4 --no-PG -o "$data/pebig/big.bam" -
+for f in $data/pe/*.bam(N) $data/pebig/*.bam(N); do
+  d=md; [[ $f == */pebig/* ]] && d=mdbig
+  "$S" fixmate -m -u --no-PG "$f" - | "$S" sort -@4 --no-PG -o "$data/$d/${f:t}" -
+  "$S" index "$data/$d/${f:t}"
+done
+# markdup's own test inputs (already sorted, with MC and ms) go with md/.
+for f in $src/samtools-1.25/test/markdup/*.sam; do
+  [[ $f == *expected* ]] && continue
+  "$S" view -b --no-PG -o "$data/md/up__${f:t:r}.bam" "$f" 2>/dev/null || rm -f "$data/md/up__${f:t:r}.bam"
+done
+python3 -I "$here/synth_fq.py" "$data/fastq" 4000 21
+"$root/oracle/prefix/bin/bgzip" -c "$data/fastq/casava_R1.fq" > "$data/fastq/casava_bgzf_R1.fq.gz"
+"$root/oracle/prefix/bin/bgzip" -c "$data/fastq/casava_R2.fq" > "$data/fastq/casava_bgzf_R2.fq.gz"
+for f in $src/samtools-1.25/test/bam2fq/*.fq.expected $src/samtools-1.25/test/import/*.fq; do
+  cp -c "$f" "$data/fastq/up__${${f:t}%.expected}"
+done
 
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
@@ -74,6 +106,16 @@ for f in $data/fasta/*.(fa|fa.gz); do "$S" faidx "$f" 2>/dev/null || rm -f "$f.f
   for f in $data/bad/*.bam; do print -r -- "bad_${f:t:r}"$'\t'"$f"$'\tbad\t0\t'; done
   for f in $data/lanes/*.l1.bam; do print -r -- "lanes_${${f:t}%.l1.bam}"$'\t'"$f"$'\tlanes\t0\t'"${f%.l1.bam}.l2.bam"; done
   for f in $data/fasta/*.(fa|fa.gz); do i=0; [[ -f $f.fai ]] && i=1; print -r -- "fa_${f:t}"$'\t'"$f"$'\tfasta\t'$i$'\t'; done
+  for k in pe md pebig mdbig; do
+    for f in $data/$k/*.bam; do i=0; [[ -f $f.bai ]] && i=1; print -r -- "${k}_${f:t:r}"$'\t'"$f"$'\t'$k$'\t'$i$'\t'; done
+  done
+  # FASTQ: each file alone; pairs (R1 with R2, N.1 with N.2) as fqpair with the mate in path2.
+  for f in $data/fastq/*; do print -r -- "fq_${f:t}"$'\t'"$f"$'\tfastq\t0\t'; done
+  for f in $data/fastq/*(_R1.*|.1.fq); do
+    m=${f/_R1./_R2.}; [[ $f == *.1.fq ]] && m=${f%.1.fq}.2.fq
+    [[ -f $m ]] && print -r -- "fqp_${f:t}"$'\t'"$f"$'\tfqpair\t0\t'"$m"
+  done
+  print -r -- "fqp_slash_short"$'\t'"$data/fastq/slash_R1.fq"$'\tfqpair\t0\t'"$data/fastq/short_R2.fq"
 } > "$data/manifest.tsv"
 print "corpus: $(($(wc -l < $data/manifest.tsv) - 1)) files, $(du -sh $data | cut -f1)"
 awk -F'\t' 'NR>1{k[$3]++; if($4==1)ix++} END{for(x in k) printf "  %s %d\n", x, k[x]; printf "  indexed %d\n", ix}' "$data/manifest.tsv"

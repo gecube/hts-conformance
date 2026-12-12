@@ -58,8 +58,20 @@ def load_manifest():
 
 
 def inputs_for(case, manifest):
+    if "," in case["inputs"]:  # a union of sets, in the order given
+        seen, out = set(), []
+        for sel in case["inputs"].split(","):
+            for m in inputs_for(dict(case, inputs=sel), manifest):
+                if m["path"] not in seen:
+                    seen.add(m["path"])
+                    out.append(m)
+        return out
     sel = case["inputs"]
-    bams = ("up", "sorted", "synth")
+    bams = ("up", "sorted", "synth", "pe", "md")
+    if sel == "once":  # one run; the command names its own inputs ({data})
+        return [dict(name="once", path=os.devnull, kind="once", indexed=False, path2="")]
+    if sel in ("pe", "md", "pebig", "mdbig", "fastq", "fqpair"):
+        return [m for m in manifest if m["kind"] == sel]
     if sel == "all":
         return [m for m in manifest if m["kind"] in bams]
     if sel == "every":
@@ -164,32 +176,57 @@ def run(binary, args, m, work, timeout, shared, copy):
                     subprocess.run(CLONE + [inp + ext, in_path + ext], check=True)
     out_path = os.path.join(work, "out.bin")
     stdout_path = os.path.join(work, "stdout")
+    # {o:NAME} and {rtmp} are relative to the command's working directory (the run's own), so the paths in @PG CL
+    # lines and in markdup's COMMAND line are the same for every implementation.
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
-            "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", "")}
-    argv = [binary]
+            "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", "")}
+    # A pipeline: stages split on a bare "|"; every stage runs the implementation under test.
+    stages = [[]]
     for a in shlex.split(args):
+        if a == "|":
+            stages.append([])
+            continue
+        a = re.sub(r"\{o:([^}]+)\}", lambda mo: mo.group(1), a)
         for k, v in subs.items():
             a = a.replace(k, v)
-        argv.append(a)
+        stages[-1].append(a)
+    argv = [binary] + stages[0]
     t = time.monotonic()
+    procs, errs, readers = [], [], []
     with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin, open(stdout_path, "wb") as so:
-        # argv[0] is "samtools" for every implementation: samtools writes argv[0] into @PG CL.
-        p = subprocess.Popen(["samtools"] + argv[1:], executable=argv[0], stdin=stdin, stdout=so,
-                             stderr=subprocess.PIPE, cwd=work)
-        err = []
-        reader = threading.Thread(target=lambda: err.append(p.stderr.read()))
-        reader.start()
+        prev = stdin
+        for i, st in enumerate(stages):
+            last = i == len(stages) - 1
+            # argv[0] is "samtools" for every implementation: samtools writes argv[0] into @PG CL.
+            p = subprocess.Popen(["samtools"] + st, executable=binary, stdin=prev, stdout=so if last else subprocess.PIPE,
+                                 stderr=subprocess.PIPE, cwd=work)
+            if prev is not stdin:
+                prev.close()  # the next stage holds it now
+            prev = p.stdout
+            procs.append(p)
+            e = []
+            errs.append(e)
+            r = threading.Thread(target=lambda p=p, e=e: e.append(p.stderr.read()))
+            r.start()
+            readers.append(r)
         killed = []
-        timer = threading.Timer(timeout, lambda: (killed.append(1), p.kill()))
+        timer = threading.Timer(timeout, lambda: (killed.append(1), [q.kill() for q in procs]))
         timer.start()
-        _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS
+        codes, rss = [], 0
+        for p in procs:
+            _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS
+            p.returncode = os.waitstatus_to_exitcode(status)
+            codes.append(p.returncode)
+            rss = max(rss, usage.ru_maxrss * RSS_UNIT)
         timer.cancel()
-        reader.join()
-        p.returncode = os.waitstatus_to_exitcode(status)
-    code = "timeout" if killed else p.returncode
+        for r in readers:
+            r.join()
+    code = "timeout" if killed else (codes[0] if len(codes) == 1 else tuple(codes))
     secs = time.monotonic() - t
-    return dict(code=code, stdout=stdout_path, stderr=err[0] if err else b"", out=out_path, in_path=in_path, argv=argv,
-                secs=secs, rss=usage.ru_maxrss * RSS_UNIT)
+    stderr = b"".join(e[0] if e else b"" for e in errs)
+    return dict(code=code, stdout=stdout_path, stderr=stderr, out=out_path, in_path=in_path,
+                argv=[binary] + [x for st in stages for x in (["|"] if st is not stages[0] else []) + st],
+                secs=secs, rss=rss, work=work)
 
 
 def first_difference(fa, fb, chunk=1 << 20):
@@ -238,7 +275,12 @@ def decoded_diff(pa, pb):
     try:
         off = first_difference(ca.stdout, cb.stdout)
         if off is None:
+            ca.wait()
             cb.wait()
+            if cb.returncode != 0 and ca.returncode != 0:
+                # samtools wrote a BAM it cannot read back itself (fixmate's trim, for one); the port wrote the same
+                # records up to the same bad one.
+                return None
             if cb.returncode != 0:
                 return f"the oracle cannot read the port's BAM: {cb.stderr.read()[-1000:].decode('latin-1')}"
             if subprocess.run([ORACLE, "quickcheck", "-u", pb], capture_output=True).returncode != 0:
@@ -283,7 +325,7 @@ def compare(case, o, p):
         return None if o["code"] == p["code"] else f"exit oracle={o['code']} port={p['code']}\n"
     if o["code"] != p["code"]:
         return f"exit oracle={o['code']} port={p['code']}\n--- port stderr:\n{p['stderr'][-2000:].decode('latin-1')}"
-    if o["code"] != 0:
+    if o["code"] not in (0, (0,) * len(o["code"]) if isinstance(o["code"], tuple) else 0):
         return None  # both failed alike; nothing more to compare
     if mode == "stdout":
         return files_diff(o["stdout"], p["stdout"])
@@ -310,7 +352,65 @@ def compare(case, o, p):
         return files_diff(o["stdout"], p["stdout"])
     if mode == "copy_bam":  # the command rewrote its (cloned) input in place: compare it decoded
         return decoded_diff(o["in_path"], p["in_path"])
+    if mode in ("files", "files_err"):  # stdout, and every file the command left in its directory
+        why = files_diff(o["stdout"], p["stdout"])
+        if why:
+            return "stdout: " + why
+        if mode == "files_err" and o["stderr"] != p["stderr"]:
+            return "stderr differs\n" + text_diff(o["stderr"], p["stderr"])
+        return dir_diff(o, p)
     raise SystemExit(f"unknown compare mode {mode}")
+
+
+def sniff(path):
+    """'bgzf', 'gzip' or 'plain', and for a compressed file whether it holds BAM."""
+    with open(path, "rb") as f:
+        head = f.read(18)
+    if head[:2] != b"\x1f\x8b":
+        return "plain"
+    return "bgzf" if len(head) >= 16 and head[3] & 4 and head[12:16] == b"BC\x02\x00" else "gzip"
+
+
+def gunzip_to(path, dst):
+    with open(dst, "wb") as f:
+        subprocess.run(["gzip", "-dc", path], stdout=f, stderr=subprocess.DEVNULL)
+    return dst
+
+
+def dir_diff(o, p):
+    """Every file the command left in its directory (outputs, and temporary files it failed to remove): the same
+    names, and each the same: BAM decoded, gzip/BGZF text decompressed (container kind must match), else bytes."""
+    skip = {"stdout", os.path.basename(o["in_path"]), os.path.basename(o["in_path"]) + ".fai",
+            os.path.basename(o["in_path"]) + ".gzi"}
+    lo = sorted(f for f in os.listdir(o["work"]) if f not in skip)
+    lp = sorted(f for f in os.listdir(p["work"]) if f not in skip)
+    if lo != lp:
+        return f"files differ: oracle {lo} port {lp}\n"
+    for name in lo:
+        a, b = os.path.join(o["work"], name), os.path.join(p["work"], name)
+        if os.path.isdir(a) or os.path.isdir(b):
+            continue
+        ka, kb = sniff(a), sniff(b)
+        if ka != kb:
+            return f"{name}: oracle wrote {ka}, port {kb}\n"
+        if name.endswith((".bai", ".csi")) and name[:-4] in lo:
+            # An index written with its BAM (--write-index): offsets depend on the BGZF blocks, which are the
+            # port's own, so it must equal the oracle's index of the port's BAM.
+            ref = b + ".oracle~"
+            subprocess.run([ORACLE, "index", "-o", ref, os.path.join(p["work"], name[:-4])], capture_output=True)
+            why = files_diff(ref, b)
+        elif ka == "plain" or name.endswith((".bai", ".csi")):
+            why = files_diff(a, b)
+        else:
+            with open(a, "rb") as f:
+                magic = subprocess.run(["gzip", "-dc"], stdin=f, capture_output=True).stdout[:4]
+            if magic == b"BAM\x01":
+                why = decoded_diff(a, b)
+            else:
+                why = files_diff(gunzip_to(a, a + ".txt~"), gunzip_to(b, b + ".txt~"))
+        if why:
+            return f"{name}: {why}"
+    return None
 
 
 def make_shared(args, m, tmp):

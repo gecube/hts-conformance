@@ -14,6 +14,15 @@
 #   args:    {in} input, {out} output path, {region} each region the harness derives, {regions2} two overlapping
 #            regions; "<{in}" feeds the file on stdin; {in2} the second lane; {tmp} a temp-file prefix (sort -T);
 #            {hdr} the input's header plus one @CO line; {names} a read-name list (every 5th name and one missing)
+#            {tab} a TAB character; {o:NAME} an output file NAME and {rtmp} a temp-file prefix, both relative to the run's own directory, so
+#            @PG CL and markdup's COMMAND line are the same for every implementation; {data} the corpus directory.
+#            A bare | splits a pipeline; every stage runs the implementation under test.
+#   slice 3 inputs: pe (paired-end as an aligner writes them), md (markdup-ready: fixmate -m, sorted), pebig/mdbig
+#            (1M reads), fastq (each FASTQ), fqpair (R1 {in} with R2 {in2}), once (one run, inputs named in args);
+#            sets join with commas (all,pe).
+#   slice 3 compare: files      stdout bytes, and every file left in the run's directory: the same names, BAM
+#                               decoded, gzip/BGZF text decompressed (the container must match), the rest bytes
+#                    files_err  as files, and stderr bytes too
 # GenACGT's own calls (Sources/) are the source of these flags; see README.
 view_h	1	every	stdout	view -h --no-PG {in}
 view_H	1	every	stdout	view -H --no-PG {in}
@@ -83,3 +92,119 @@ faidx_regions2	2	fasta_indexed	stdout	faidx {in} {regions2}
 faidx_n10	2	fasta_indexed	stdout	faidx -n 10 {in} {region}
 faidx_rc	2	fasta_indexed	stdout	faidx -i {in} {region}
 faidx_fai_idx	2	fasta	out_bytes	faidx --fai-idx {out} {in}
+collate_O	3	all,pe	stdout_bam	collate -O --no-PG {in}
+collate_u_O_prefix	3	all,pe	stdout_bam	collate -u -O --no-PG {in} {tmp}
+collate_o	3	all,pe	out_bam	collate --no-PG -o {out} {in}
+collate_prefix_file	3	pe	files	collate --no-PG {in} {o:coll}
+collate_o_sam	3	pe	files	collate --no-PG -o {o:c.sam} {in}
+collate_n3	3	all,pe	stdout_bam	collate -O -n 3 --no-PG {in} {tmp}
+collate_n1_l9	3	pe	stdout_bam	collate -O -n 1 -l 9 --no-PG {in} {tmp}
+collate_fast	3	all,pe	stdout_bam	collate -f -O --no-PG {in} {tmp}
+collate_fast_r2	3	pe	stdout_bam	collate -f -r 2 -O --no-PG {in} {tmp}
+collate_fast_r100	3	pe	stdout_bam	collate -f -r 100 -n 5 -O --no-PG {in} {tmp}
+collate_threads	3	all,pe	stdout_bam	collate -u -O -@ 4 --no-PG {in} {tmp}
+collate_stdin	3	pe	stdout_bam	collate -u -O --no-PG - {tmp} <{in}
+collate_T	3	pe	stdout_bam	collate -O -T {tmp} --no-PG {in}
+collate_pg	3	pe	files	collate -o {o:c.bam} {in} {rtmp}
+collate_genacgt	3	pe,pebig	stdout_bam	collate -u -O -@ 2 -n 64 - {rtmp} <{in}
+collate_mem_bounded	3	pebig	out_bam_rss	collate -n 64 --no-PG -o {out} {in} {tmp}
+collate_bad	3	bad	stdout_bam	collate -O --no-PG {in} {tmp}
+collate_no_prefix	3	synth	exit	collate {in}
+collate_o_and_O	3	synth	exit	collate -o {out} -O {in}
+collate_n0	3	synth	exit	collate -n 0 -O {in}
+fixmate_m	3	all,pe	out_bam	fixmate -m --no-PG {in} {out}
+fixmate_plain	3	all,pe	out_bam	fixmate --no-PG {in} {out}
+fixmate_genacgt	3	pe,pebig	stdout_bam	fixmate -m -u - - <{in}
+fixmate_c	3	all,pe	out_bam	fixmate -c --no-PG {in} {out}
+fixmate_r	3	all,pe	out_bam	fixmate -r --no-PG {in} {out}
+fixmate_p	3	pe	out_bam	fixmate -p --no-PG {in} {out}
+fixmate_rpcm	3	pe	stdout_bam	fixmate -r -p -c -m --no-PG {in} -
+fixmate_sam	3	all,pe	stdout	fixmate -O sam --no-PG {in} -
+fixmate_z_off	3	pe	stdout	fixmate -z off -O sam --no-PG {in} -
+fixmate_z_on	3	pe	stdout	fixmate -z on -O sam --no-PG {in} -
+fixmate_z_list	3	pe	stdout	fixmate -z pos,mqual,cigarx -O sam --no-PG {in} -
+fixmate_threads	3	pe	out_bam	fixmate -@ 4 -m --no-PG {in} {out}
+fixmate_pg	3	pe	files	fixmate -m {in} {o:f.bam}
+fixmate_sam_ext	3	pe	files	fixmate --no-PG {in} {o:f.sam}
+fixmate_bad	3	bad	stdout_bam	fixmate --no-PG {in} -
+fixmate_usage	3	synth	exit	fixmate {in}
+markdup	3	md,all	out_bam	markdup --no-PG {in} {out}
+markdup_genacgt	3	md	files	markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
+markdup_genacgt_pipe	3	pe	files	fixmate -m -u - - <{in} | sort -u --no-PG - | markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
+markdup_r	3	md	out_bam	markdup -r --no-PG {in} {out}
+markdup_s	3	md	files_err	markdup -s --no-PG {in} {o:o.bam}
+markdup_json	3	md	files	markdup --json -f {o:st.json} --no-PG {in} {o:o.bam}
+markdup_S	3	md	out_bam	markdup -S --no-PG {in} {out}
+markdup_d	3	md	files	markdup -d 100 -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_d_S_r	3	md	files	markdup -d 2500 -S -r -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_c	3	md	out_bam	markdup -c --no-PG {in} {out}
+markdup_mode_s	3	md	files	markdup -m s -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_mode_t	3	md	files	markdup --mode t -d 100 -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_t	3	md	out_bam	markdup -t -S --no-PG {in} {out}
+markdup_dupcount	3	md	out_bam	markdup --duplicate-count --no-PG {in} {out}
+markdup_include_fails	3	md	files	markdup --include-fails -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_no_multi	3	md	files	markdup --no-multi-dup -d 100 -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_rg	3	md	files	markdup --use-read-groups -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_barcode_tag	3	md	files	markdup --barcode-tag BC -d 100 -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_barcode_name	3	md	files	markdup --barcode-name -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_read_coords	3	md	files	markdup -d 100 --read-coords '([!-9;-?A-~]+:[0-9]+:[0-9]+:[0-9]+:[0-9]+):([0-9]+):([0-9]+)' --coords-order txy -f {o:st.txt} --no-PG {in} {o:o.bam}
+markdup_l	3	md	out_bam	markdup -l 120 --no-PG {in} {out}
+markdup_threads	3	md	out_bam	markdup -@ 4 --no-PG {in} {out}
+markdup_u_stdout	3	md	stdout_bam	markdup -u --no-PG {in} -
+markdup_pg	3	md	files	markdup {in} {o:o.bam}
+markdup_mem_bounded	3	mdbig	out_bam_rss	markdup -@ 4 -S -T {tmp} --no-PG {in} {out}
+markdup_big_stats	3	mdbig	files	markdup -S -d 100 -t -f {o:st.txt} -T {rtmp} --no-PG {in} {o:o.bam}
+markdup_usage	3	synth	exit	markdup {in}
+fastq	3	all,pe	stdout	fastq {in}
+fasta	3	all,pe	stdout	fasta {in}
+fastq_genacgt_interleaved	3	pe	stdout	fastq -n -F 0x900 -s /dev/null {in}
+fastq_genacgt_split	3	pe	files	fastq -n -1 {o:r1.fq} -2 {o:r2.fq} -0 {o:r0.fq} -s {o:s.fq} {in}
+fastq_genacgt_gz	3	pe	files	fastq -n -F 0x900 -@ 2 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} {in}
+fastq_gz_c1	3	pe,pebig	files	fastq -n -F 0x900 -c 1 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s /dev/null {in}
+fastq_N_read1	3	all,pe	stdout	fastq -@ 4 -N -f 0x40 -F 0x900 {in}
+fastq_o	3	pe	files	fastq -o {o:o.fq} -0 {o:z.fq} {in}
+fastq_t	3	all,pe	stdout	fastq -t {in}
+fastq_T	3	all,pe	stdout	fastq -T RG,BC,MD,ZB,XF {in}
+fastq_T_all	3	all	stdout	fastq -T '*' {in}
+fastq_i	3	all	stdout	fastq -i --index-format 'i*i*' {in}
+fastq_i_tags	3	all	stdout	fastq -i --barcode-tag OX --quality-tag BZ {in}
+fastq_O	3	all	stdout	fastq -O {in}
+fastq_v	3	all	stdout	fastq -v 30 {in}
+fastq_F0	3	all,pe	stdout	fastq -F 0 {in}
+fastq_rf_G	3	all	stdout	fastq --rf 0x400 -G 0x10 {in}
+fastq_d	3	all,pe	stdout	fastq -d RG:rg1 {in}
+fastq_U	3	all	stdout	fastq -U {in}
+fastq_no_sc	3	all,pe	stdout	fastq --no-sc {in}
+fastq_index_files	3	all	files	fastq --i1 {o:i1.fq} --i2 {o:i2.fq} --index-format 'i*i*' -1 {o:r1.fq} -2 {o:r2.fq} {in}
+fastq_bgzf_ext	3	pe	files	fastq -1 {o:r1.fq.bgzf} -2 {o:r2.fq.bgzf} {in}
+fastq_stdin	3	pe	stdout	fastq - <{in}
+fastq_bad	3	bad	stdout	fastq {in}
+import_genacgt	3	fastq	stdout_bam	import -u -i -s - <{in}
+import_s	3	fastq	stdout	import --no-PG -s {in}
+import_single	3	fastq	stdout	import --no-PG {in}
+import_0	3	fastq	stdout	import --no-PG -0 {in}
+import_pair	3	fqpair	stdout	import --no-PG -1 {in} -2 {in2}
+import_pair_positional	3	fqpair	stdout	import --no-PG {in} {in2}
+import_pair_i	3	fqpair	stdout	import --no-PG -i -1 {in} -2 {in2}
+import_T_all	3	fastq	stdout	import --no-PG -T '*' {in}
+import_T_list	3	fastq	stdout	import --no-PG -T XZ,XA,AA {in}
+import_T_none	3	fastq	stdout	import --no-PG -T '' {in}
+import_r	3	fastq	stdout	import --no-PG -r ID:rgid -r SM:x {in}
+import_r_line	3	fastq	stdout	import --no-PG -r '@RG{tab}ID:rgid{tab}LB:l' {in}
+import_r_line_escaped	3	fastq	stdout	import --no-PG -r '@RG\tID:rgid' {in}
+import_R	3	fastq	stdout	import --no-PG -R rgid {in}
+import_N	3	fqpair	stdout	import --no-PG -N -1 {in} -2 {in2}
+import_order	3	fastq	stdout	import --no-PG --order ord {in}
+import_U	3	fastq	stdout	import --no-PG -U {in}
+import_E	3	fastq	stdout	import --no-PG -E -s {in}
+import_bam_file	3	fqpair	files	import --no-PG -1 {in} -2 {in2} -o {o:p.bam}
+import_O_bam	3	fqpair	stdout_bam	import --no-PG -O bam -1 {in} -2 {in2}
+import_u_threads	3	fastq	stdout_bam	import -u -@ 4 --no-PG {in}
+import_pg	3	fastq	stdout	import {in}
+import_genacgt_pack	3	fqpair	files	import -@ 4 -1 {in} -2 {in2} -O bam -o {o:t.bam}
+import_index_files	3	once	stdout	import --no-PG --i1 {data}/fastq/idx_I1.fq --i2 {data}/fastq/idx_I2.fq --r1 {data}/fastq/idx_R1.fq --r2 {data}/fastq/idx_R2.fq
+import_index_tags	3	once	stdout	import --no-PG --i1 {data}/fastq/idx_I1.fq --i2 {data}/fastq/idx_I2.fq --r1 {data}/fastq/idx_R1.fq --r2 {data}/fastq/idx_R2.fq --barcode-tag OX --quality-tag BZ
+import_usage	3	once	exit	import
+pipe_import_collate_fastq	3	fastq	files	import -u -i -s - <{in} | collate -u -O -@ 2 - {rtmp} | fastq -@ 2 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} -
+pipe_view_collate_fastq	3	pe	files	view -u -@ 2 -e 'qname =~ "[02468]$"' {in} | collate -u -O -@ 2 -n 64 - {rtmp} | fastq -n -F 0x900 -@ 2 -c 1 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} -
+pipe_collate_fixmate_sort_markdup	3	pe	files	collate -u -O --no-PG {in} {rtmp} | fixmate -m -u --no-PG - - | sort -u --no-PG - | markdup --no-PG -f {o:st.txt} - {o:m.bam}
