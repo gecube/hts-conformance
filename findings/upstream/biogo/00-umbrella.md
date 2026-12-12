@@ -12,6 +12,4 @@ ISSUE_LIST
 
 Already known here, so not filed again: `fai.NewIndex` fails on FASTA lines of 64 KiB or more (#169, closed), and BGZF decompression speed (#124). For the record on the second: `bgzf.NewReader(f, 1)` decompresses our 1M-read test BAM (282 MB of BAM data) in about 1.7 s, and htslib's `bgzip -dc` with libdeflate on one thread in about 0.5 s; in our Go port it was the bottleneck.
 
-Differences from htslib that we did not file, because the SAM spec allows them: `bam.WriteIndex` writes bins in another order and does not merge adjacent chunks (queries are the same); float aux values are printed with the shortest round-trip digits rather than `%g`; at the end of a block the virtual offset is `(block, length)` where htslib gives `(next block, 0)`; `bgzf.Reader` checks ISIZE, which htslib does not; `fai.NewIndex` keeps a record with no sequence lines as length 0, where htslib leaves it out.
-
 Environment: macOS 27.0.1 on a Mac16,7 (Apple M4 Pro, 14 cores, 24 GB), go1.27.5 darwin/arm64.
