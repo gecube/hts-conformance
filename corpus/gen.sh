@@ -7,7 +7,8 @@
 #   manifest.tsv  name, path, kind, indexed
 #   pe/ md/  paired-end synthetic BAMs (synth_pe.py) as an aligner writes them, and markdup-ready (fixmate -m, sorted)
 #   fastq/   FASTQ for import (synth_fq.py, and samtools' own test FASTQ)
-# `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus.
+# `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus;
+# `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -74,6 +75,7 @@ for b in w60 big; do "$root/oracle/prefix/bin/bgzip" -c "$data/fasta/$b.fa" > "$
 for f in $data/fasta/*.(fa|fa.gz); do "$S" faidx "$f" 2>/dev/null || rm -f "$f.fai" "$f.gzi"; done
 fi
 
+if [[ $part != slice4 ]]; then
 # Slice 3: paired-end data (collate, fixmate, markdup, fastq) and FASTQ (import).
 rm -rf "$data"/{pe,md,pebig,mdbig,fastq}
 mkdir -p "$data"/{pe,md,pebig,mdbig,fastq}
@@ -100,6 +102,62 @@ for f in $src/samtools-1.25/test/bam2fq/*.fq.expected $src/samtools-1.25/test/im
   clone "$f" "$data/fastq/up__${${f:t}%.expected}"
 done
 
+fi
+
+# Slice 4: VCF/BCF for bcftools. vcf/: every upstream htslib/bcftools test VCF/BCF the oracle reads (as given) and
+# the synthetic ones (synth_vcf.py); vcfidx/: each sorted one as .vcf.gz (with .csi and .tbi) and .bcf (with .csi);
+# vcfpair/: indexed files split in two by contig, for concat; vcfbad/: what the oracle refuses, and damaged files.
+B=$root/oracle/prefix/bin/bcftools
+BGZ=$root/oracle/prefix/bin/bgzip
+if [[ $part == all || $part == slice4 ]]; then
+rm -rf "$data"/{vcf,vcfidx,vcfpair,vcfbad}
+mkdir -p "$data"/{vcf,vcfidx,vcfpair,vcfbad}
+python3 -I "$here/synth_vcf.py" "$data/vcf" ${SYNTH_VCF_N:-50000}
+for f in $data/vcf/*.vcf; do mv "$f" "$data/vcf/synth_${f:t}"; done
+typeset -A vseen
+for f in $src/bcftools-1.25/test/**/*.(vcf|bcf|vcf.gz) $src/htslib-1.25/test/**/*.(vcf|bcf|vcf.gz); do
+  (( $(size_of "$f") < 5000000 )) || continue
+  rel=${f#$src/}; ext=${f:e}; [[ $f == *.vcf.gz ]] && ext=vcf.gz
+  name=up__${${rel//\//__}%.$ext}
+  sum=$(shasum < "$f" | cut -c1-16)
+  [[ -n ${vseen[$sum]:-} ]] && continue
+  vseen[$sum]=$name
+  if "$B" view --no-version "$f" > /dev/null 2>&1; then clone "$f" "$data/vcf/$name.$ext"; else clone "$f" "$data/vcfbad/$name.$ext"; fi
+done
+for f in $data/vcf/*; do
+  n=${f:t}; n=${n%.vcf.gz}; n=${n%.vcf}; n=${n%.bcf}
+  (( $(size_of "$f") < 3000000 )) || [[ $n == synth_big ]] || continue
+  # Indexed copies of the synthetic files and of the upstream ones with some content (the small ones stay plain).
+  [[ $n == synth_* ]] || (( $(size_of "$f") >= 6000 )) || continue
+  if "$B" view --no-version -Oz -o "$data/vcfidx/$n.vcf.gz" "$f" 2> /dev/null && "$B" index -f "$data/vcfidx/$n.vcf.gz" 2> /dev/null \
+     && "$B" index -f -t "$data/vcfidx/$n.vcf.gz" 2> /dev/null; then
+    "$B" view --no-version -Ob -o "$data/vcfidx/$n.bcf" "$f" 2> /dev/null && "$B" index -f "$data/vcfidx/$n.bcf" 2> /dev/null \
+      || rm -f "$data/vcfidx/$n.bcf" "$data/vcfidx/$n.bcf.csi"
+  else
+    rm -f "$data/vcfidx/$n.vcf.gz" "$data/vcfidx/$n.vcf.gz.csi" "$data/vcfidx/$n.vcf.gz.tbi"
+  fi
+done
+# Concat pairs: the first contig, and the rest, of each indexed synthetic file with two or more contigs.
+for f in $data/vcfidx/synth_*.vcf.gz; do
+  ctgs=($("$B" index -s "$f" | cut -f1))
+  (( ${#ctgs} >= 2 )) || continue
+  n=${${f:t}%.vcf.gz}
+  "$B" view --no-version -Oz -o "$data/vcfpair/$n.1.vcf.gz" -r "${ctgs[1]}" "$f"
+  "$B" view --no-version -Oz -o "$data/vcfpair/$n.2.vcf.gz" -t "^${ctgs[1]}" "$f"
+  "$B" index -f "$data/vcfpair/$n.1.vcf.gz"; "$B" index -f "$data/vcfpair/$n.2.vcf.gz"
+done
+ms=$data/vcfidx/synth_ms.vcf.gz
+size=$(size_of "$ms")
+head -c $((size - 28)) "$ms" > "$data/vcfbad/no_eof.vcf.gz"
+head -c $((size / 2)) "$ms" > "$data/vcfbad/half.vcf.gz"
+msb=$data/vcfidx/synth_ms.bcf
+head -c $(($(size_of "$msb") / 2)) "$msb" > "$data/vcfbad/half.bcf"
+print -n "not a vcf file" > "$data/vcfbad/text.vcf"
+: > "$data/vcfbad/empty.vcf"
+"$B" view --no-version -h "$data/vcf/synth_ms.vcf" > "$data/vcfbad/header_only.vcf"
+{ head -c 4000 "$data/vcf/synth_ms.vcf"; print; } > "$data/vcfbad/cut_line.vcf"
+fi
+
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
   for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0\t'; done
@@ -117,6 +175,10 @@ done
     m=${f/_R1./_R2.}; [[ $f == *.1.fq ]] && m=${f%.1.fq}.2.fq
     [[ -f $m ]] && print -r -- "fqp_${f:t}"$'\t'"$f"$'\tfqpair\t0\t'"$m"
   done
+  for f in $data/vcf/*(N); do print -r -- "vcf_${f:t}"$'\t'"$f"$'\tvcf\t0\t'; done
+  for f in $data/vcfidx/*.(vcf.gz|bcf)(N); do print -r -- "vcfidx_${f:t}"$'\t'"$f"$'\tvcfidx\t1\t'; done
+  for f in $data/vcfpair/*.1.vcf.gz(N); do print -r -- "vcfpair_${${f:t}%.1.vcf.gz}"$'\t'"$f"$'\tvcfpair\t1\t'"${f%.1.vcf.gz}.2.vcf.gz"; done
+  for f in $data/vcfbad/*(N); do print -r -- "vcfbad_${f:t}"$'\t'"$f"$'\tvcfbad\t0\t'; done
   print -r -- "fqp_slash_short"$'\t'"$data/fastq/slash_R1.fq"$'\tfqpair\t0\t'"$data/fastq/short_R2.fq"
 } > "$data/manifest.tsv"
 print "corpus: $(($(wc -l < $data/manifest.tsv) - 1)) files, $(du -sh $data | cut -f1)"

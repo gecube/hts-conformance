@@ -24,6 +24,9 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORACLE = os.path.join(ROOT, "oracle/prefix/bin/samtools")
+ORACLE_BCF = os.path.join(ROOT, "oracle/prefix/bin/bcftools")
+# Tools a pipeline stage may name first (slice 4: bcftools); each implementation keeps them side by side.
+TOOLS = ("samtools", "bcftools")
 SIBLINGS = os.path.dirname(ROOT)
 IMPLS = {
     "rs": os.environ.get("SAMTOOLS_RS", os.path.join(SIBLINGS, "samtools-rs/target/release/samtools")),
@@ -99,6 +102,12 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] == "synth"]
     if sel == "lanes":
         return [m for m in manifest if m["kind"] == "lanes"]
+    if sel in ("vcf", "vcfidx", "vcfbad", "vcfpair", "vcfsynth"):
+        return [m for m in manifest if m["kind"] == sel]
+    if sel == "vcfall":  # every VCF/BCF the oracle reads, indexed or not
+        return [m for m in manifest if m["kind"] in ("vcf", "vcfidx", "vcfsynth")]
+    if sel == "vcfevery":
+        return [m for m in manifest if m["kind"] in ("vcf", "vcfidx", "vcfsynth", "vcfbad")]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":
@@ -149,6 +158,39 @@ def fasta_regions(path):
     return regs
 
 
+_vregions = {}
+
+
+def vcf_sites(path):
+    """(CHROM, POS) of every record, from the oracle."""
+    r = subprocess.run([ORACLE_BCF, "query", "-f", "%CHROM\t%POS\n", path], capture_output=True, text=True)
+    return [(c, int(p)) for c, p in (l.split("\t") for l in r.stdout.splitlines() if l.count("\t") == 1)]
+
+
+def vcf_regions(path):
+    """Regions from the records: a whole contig, from its middle record, a range, the last contig's range, a missing one."""
+    if path in _vregions:
+        return _vregions[path]
+    sites = vcf_sites(path)
+    regs = []
+    if sites:
+        by = {}
+        for c, p in sites:
+            by.setdefault(c, []).append(p)
+        names = list(by)
+        q = lambda n: f"{{{n}}}" if ":" in n else n
+        c0, ps = names[0], sorted(by[names[0]])
+        regs.append(("whole", q(c0)))
+        regs.append(("from", f"{q(c0)}:{ps[len(ps) // 2]}"))
+        regs.append(("range", f"{q(c0)}:{ps[len(ps) // 3]}-{ps[2 * len(ps) // 3]}"))
+        if len(names) > 1:
+            c1, p1 = names[-1], sorted(by[names[-1]])
+            regs.append(("last", f"{q(c1)}:{p1[0]}-{p1[len(p1) // 2]}"))
+    regs.append(("missing", "no_such_contig_xyz"))
+    _vregions[path] = regs
+    return regs
+
+
 def expand(case, manifest, file_re):
     """(instance id, input row, argv template list, stdin path)."""
     out = []
@@ -158,10 +200,17 @@ def expand(case, manifest, file_re):
             continue
         args = case["args"]
         if "{region}" in args:
-            for rid, reg in (fasta_regions(m["path"]) if m["kind"] == "fasta" else regions_for(m["path"])):
+            src = fasta_regions(m["path"]) if m["kind"] == "fasta" else vcf_regions(m["path"]) if m["kind"].startswith("vcf") \
+                else regions_for(m["path"])
+            for rid, reg in src:
                 out.append((f"{key}#{rid}", m, args.replace("{region}", shlex.quote(reg))))
+        elif "{regions2c}" in args:  # two regions joined by a comma (bcftools -r)
+            regs = [r for rid, r in vcf_regions(m["path"]) if rid != "missing"]
+            if len(regs) >= 2:
+                out.append((f"{key}#2", m, args.replace("{regions2c}", shlex.quote(regs[-1] + "," + regs[0]))))
         elif "{regions2}" in args:
-            src = fasta_regions(m["path"]) if m["kind"] == "fasta" else regions_for(m["path"])
+            src = fasta_regions(m["path"]) if m["kind"] == "fasta" else vcf_regions(m["path"]) if m["kind"].startswith("vcf") \
+                else regions_for(m["path"])
             regs = [r for rid, r in src if rid not in ("unmapped", "missing", "past", "reversed")]
             if len(regs) >= 2:
                 out.append((f"{key}#2", m, args.replace("{regions2}", shlex.quote(regs[0]) + " " + shlex.quote(regs[1]))))
@@ -194,7 +243,9 @@ def run(binary, args, m, work, timeout, shared, copy):
     # {o:NAME} and {rtmp} are relative to the command's working directory (the run's own), so the paths in @PG CL
     # lines and in markdup's COMMAND line are the same for every implementation.
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
-            "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", "")}
+            "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", ""),
+            "{reg2}": shared.get("reg2", ""), "{reg3}": shared.get("reg3", ""), "{regbed}": shared.get("regbed", ""),
+            "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", "")}
     # A pipeline: stages split on a bare "|"; every stage runs the implementation under test.
     stages = [[]]
     for a in shlex.split(args):
@@ -212,8 +263,13 @@ def run(binary, args, m, work, timeout, shared, copy):
         prev = stdin
         for i, st in enumerate(stages):
             last = i == len(stages) - 1
-            # argv[0] is "samtools" for every implementation: samtools writes argv[0] into @PG CL.
-            p = subprocess.Popen(["samtools"] + st, executable=binary, stdin=prev, stdout=so if last else subprocess.PIPE,
+            # argv[0] is the tool's own name for every implementation: samtools writes argv[0] into @PG CL.
+            # A stage that starts with a tool name runs that tool of the implementation (its sibling binary).
+            tool, exe = "samtools", binary
+            if st and st[0] in TOOLS:
+                tool, st = st[0], st[1:]
+                exe = os.path.join(os.path.dirname(binary), tool)
+            p = subprocess.Popen([tool] + st, executable=exe, stdin=prev, stdout=so if last else subprocess.PIPE,
                                  stderr=subprocess.PIPE, cwd=work)
             if prev is not stdin:
                 prev.close()  # the next stage holds it now
@@ -311,6 +367,36 @@ def decoded_diff(pa, pb):
     return f"decoded text differs at byte {off}\n" + text_diff(window(take(pa), off), window(take(pb), off))
 
 
+def idx_diff(pa, pb):
+    """CSI/TBI files: compared decompressed (the BGZF container is the implementation's own deflate)."""
+    if not os.path.exists(pb):
+        return "the port wrote no file\n"
+    def raw(p):
+        with open(p, "rb") as f:
+            d = f.read()
+        if d[:2] == b"\x1f\x8b":
+            return subprocess.run(["gzip", "-dc"], input=d, capture_output=True).stdout
+        return d
+    a, b = raw(pa), raw(pb)
+    return None if a == b else bytes_diff(a, b)
+
+
+def vcf_diff(pa, pb):
+    """The same container kind, and the oracle's bcftools decodes both to the same text."""
+    ka, kb = sniff(pa), sniff(pb)
+    if ka != kb:
+        return f"oracle wrote {ka}, port {kb}\n"
+    da = subprocess.run([ORACLE_BCF, "view", "--no-version", pa], capture_output=True)
+    db = subprocess.run([ORACLE_BCF, "view", "--no-version", pb], capture_output=True)
+    if da.stdout == db.stdout:
+        if db.returncode != 0 and da.returncode == 0:
+            return f"the oracle cannot read the port's file: {db.stderr[-1000:].decode('latin-1')}"
+        return None
+    off = next((i for i in range(min(len(da.stdout), len(db.stdout))) if da.stdout[i] != db.stdout[i]),
+               min(len(da.stdout), len(db.stdout)))
+    return f"decoded text differs at byte {off}\n" + text_diff(window(da.stdout, off), window(db.stdout, off))
+
+
 def decode(path):
     p = subprocess.run([ORACLE, "view", "-h", "--no-PG", path], capture_output=True)
     return p.returncode, p.stdout, p.stderr
@@ -353,6 +439,18 @@ def compare(case, o, p):
         return decoded_diff(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
     if mode == "stdout_bam":
         return decoded_diff(o["stdout"], p["stdout"])
+    if mode == "stdout_vcf":  # VCF/BCF in any container: the same container, and the same records decoded
+        return vcf_diff(o["stdout"], p["stdout"])
+    if mode == "out_vcf":
+        return vcf_diff(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
+    if mode == "copy_idx":  # an index (.csi/.tbi) written beside the cloned input must be byte-identical, stdout equal
+        for ext in (".csi", ".tbi"):
+            oa, pb = o["in_path"] + ext, p["in_path"] + ext
+            if os.path.exists(oa) or os.path.exists(pb):
+                why = idx_diff(oa, pb) if os.path.exists(oa) else "the port wrote a file the oracle did not\n"
+                if why:
+                    return ext + ": " + why
+        return files_diff(o["stdout"], p["stdout"])
     if mode == "out_bytes":
         return files_diff(o["out"], p["out"])
     if mode == "copy_bai":
@@ -410,19 +508,30 @@ def dir_diff(o, p):
         ka, kb = sniff(a), sniff(b)
         if ka != kb:
             return f"{name}: oracle wrote {ka}, port {kb}\n"
-        if name.endswith((".bai", ".csi")) and name[:-4] in lo:
-            # An index written with its BAM (--write-index): offsets depend on the BGZF blocks, which are the
-            # port's own, so it must equal the oracle's index of the port's BAM.
+        if name.endswith((".bai", ".csi", ".tbi")) and name[:-4] in lo:
+            # An index written with its BAM/VCF (--write-index, or index after view): offsets depend on the BGZF
+            # blocks, which are the port's own, so it must equal the oracle's index of the port's file.
             ref = b + ".oracle~"
-            subprocess.run([ORACLE, "index", "-o", ref, os.path.join(p["work"], name[:-4])], capture_output=True)
-            why = files_diff(ref, b)
-        elif ka == "plain" or name.endswith((".bai", ".csi")):
+            target = os.path.join(p["work"], name[:-4])
+            with open(target, "rb") as f:
+                head = subprocess.run(["gzip", "-dc"], stdin=f, capture_output=True).stdout[:4]
+            if head == b"BAM\x01":
+                subprocess.run([ORACLE, "index", "-o", ref, target], capture_output=True)
+            else:
+                subprocess.run([ORACLE_BCF, "index", "-f"] + (["-t"] if name.endswith(".tbi") else []) + ["-o", ref, target],
+                               capture_output=True)
+            why = idx_diff(ref, b) if name.endswith((".csi", ".tbi")) else files_diff(ref, b)
+        elif name.endswith((".csi", ".tbi")):
+            why = idx_diff(a, b)
+        elif ka == "plain" or name.endswith(".bai"):
             why = files_diff(a, b)
         else:
             with open(a, "rb") as f:
                 magic = subprocess.run(["gzip", "-dc"], stdin=f, capture_output=True).stdout[:4]
             if magic == b"BAM\x01":
                 why = decoded_diff(a, b)
+            elif magic[:3] == b"BCF" or name.endswith((".vcf.gz", ".bcf")):
+                why = vcf_diff(a, b)
             else:
                 why = files_diff(gunzip_to(a, a + ".txt~"), gunzip_to(b, b + ".txt~"))
         if why:
@@ -444,6 +553,28 @@ def make_shared(args, m, tmp):
         shared["names"] = os.path.join(tmp, "names.txt")
         with open(shared["names"], "wb") as f:
             f.write(b"".join(n + b"\n" for n in picked) + b"no_such_read_name\n")
+    if "{reg2}" in args or "{reg3}" in args or "{regbed}" in args:
+        # Region/target files as GenACGT writes them: CHROM<TAB>POS (every 3rd record, one past the end, a missing
+        # contig), CHROM<TAB>BEG<TAB>END (1-based, inclusive), and a 0-based BED by its extension.
+        sites = vcf_sites(m["path"])
+        pick = sites[::3]
+        two = [f"{c}\t{p}" for c, p in pick] + ([f"{sites[-1][0]}\t{sites[-1][1] + 1000000}"] if sites else []) \
+            + ["no_such_contig_xyz\t5"]
+        three = [f"{c}\t{p}\t{p + 5}" for c, p in pick[::2]]
+        bed = [f"{c}\t{p - 1}\t{p + 2}" for c, p in pick[1::2]]
+        for k, lines, ext in (("reg2", two, ".tsv"), ("reg3", three, ".tsv"), ("regbed", bed, ".bed")):
+            shared[k] = os.path.join(tmp, k + ext)
+            with open(shared[k], "w") as f:
+                f.write("".join(l + "\n" for l in lines))
+    if "{samples}" in args:  # every other sample, and one that is in no file
+        r = subprocess.run([ORACLE_BCF, "query", "-l", m["path"]], capture_output=True, text=True)
+        shared["samples"] = os.path.join(tmp, "samples.txt")
+        with open(shared["samples"], "w") as f:
+            f.write("".join(s + "\n" for s in r.stdout.splitlines()[::2]))
+    if "{flist}" in args:  # concat -f: the two halves
+        shared["flist"] = os.path.join(tmp, "files.txt")
+        with open(shared["flist"], "w") as f:
+            f.write(m["path"] + "\n" + m.get("path2", "") + "\n")
     return shared
 
 

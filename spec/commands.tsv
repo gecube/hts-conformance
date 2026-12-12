@@ -209,3 +209,70 @@ import_usage	3	once	exit	import
 pipe_import_collate_fastq	3	fastq	files	import -u -i -s - <{in} | collate -u -O -@ 2 - {rtmp} | fastq -@ 2 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} -
 pipe_view_collate_fastq	3	pe	files	view -u -@ 2 -e 'qname =~ "[02468]$"' {in} | collate -u -O -@ 2 -n 64 - {rtmp} | fastq -n -F 0x900 -@ 2 -c 1 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} -
 pipe_collate_fixmate_sort_markdup	3	pe	files	collate -u -O --no-PG {in} {rtmp} | fixmate -m -u --no-PG - - | sort -u --no-PG - | markdup --no-PG -f {o:st.txt} - {o:m.bam}
+# Slice 4: bcftools (VCF/BCF). inputs: vcf (every VCF/BCF the oracle reads, as given), vcfidx (sorted, as .vcf.gz with
+#   .csi/.tbi and .bcf with .csi), vcfall (both), vcfbad (refused or damaged), vcfevery (all three), vcfpair (two halves
+#   of a file, {in} and {in2}, for concat). compare: stdout_vcf/out_vcf (the same container, decoded by the oracle's
+#   bcftools to the same text), copy_idx (.csi/.tbi written beside a clone of {in}, byte-identical). args: a stage
+#   that starts with `bcftools` runs that tool of the implementation; {reg2}/{reg3}/{regbed} region files from the
+#   records (CHROM POS; CHROM BEG END; BED), {samples} every other sample, {flist} {in} and {in2} listed.
+bv_R3_Ou	4	vcfidx	stdout_vcf	bcftools view --no-version -R {reg3} -Ou {in}
+bv_T3_Ou_stdin	4	vcfall	stdout_vcf	bcftools view --no-version -T {reg3} -Ou <{in}
+bv_T2_Ov	4	vcfall	stdout	bcftools view --no-version -T {reg2} -Ov {in}
+bq_gt_dp	4	vcfevery	stdout	bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n' {in}
+bq_ad	4	vcfall	stdout	bcftools query -f '%POS\t%REF\t%ALT\t[%AD]\n' {in}
+bpipe_R_T_query	4	vcfidx	stdout	bcftools view --no-version -R {reg3} -Ou {in} | bcftools view --no-version -T {reg3} -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+bconcat_naive_f	4	vcfpair	files	bcftools concat --no-version --naive -f {flist} -Oz -o {o:out.vcf.gz}
+bindex_t	4	vcfidx	copy_idx	bcftools index -f -t {in}
+bindex_csi	4	vcfidx	copy_idx	bcftools index -f {in}
+bindex_n	4	vcfidx	stdout	bcftools index -n {in}
+bindex_s	4	vcfidx	stdout	bcftools index -s {in}
+bv_e_altstar_Ou	4	vcfall	stdout_vcf	bcftools view --no-version -e 'ALT="<*>"' -Ou {in}
+bpipe_gvcf_variants	4	vcfall	files	bcftools view --no-version -e 'ALT="<*>"' -Ou {in} | bcftools view --no-version -a -v snps,indels,mnps,other -Oz -o {o:variants.vcf.gz}
+bv_H	4	vcfevery	stdout	bcftools view -H {in}
+bv_Oz_o	4	vcfall	files	bcftools view --no-version -Oz -o {o:out.vcf.gz} {in}
+bfilter_S_dp	4	vcfall	stdout	bcftools filter --no-version -S . -e 'FMT/DP<10' -Ov {in}
+bv_plain	4	vcfevery	stdout	bcftools view --no-version {in}
+bv_h	4	vcfall	stdout	bcftools view --no-version -h {in}
+bv_Ob	4	vcfall	stdout_vcf	bcftools view --no-version -Ob {in}
+bv_Ou	4	vcfall	stdout_vcf	bcftools view --no-version -Ou {in}
+bv_Oz	4	vcfall	stdout_vcf	bcftools view --no-version -Oz {in}
+bv_stdin_bcf	4	vcfall	stdout	bcftools view --no-version -Ou {in} | bcftools view --no-version
+bv_r	4	vcfidx	stdout	bcftools view --no-version -r {region} {in}
+bv_r2	4	vcfidx	stdout	bcftools view --no-version -r {regions2c} {in}
+bv_t	4	vcfall	stdout	bcftools view --no-version -t {region} {in}
+bv_R2	4	vcfidx	stdout	bcftools view --no-version -R {reg2} {in}
+bv_Rbed	4	vcfidx	stdout	bcftools view --no-version -R {regbed} {in}
+bv_T3	4	vcfall	stdout	bcftools view --no-version -T {reg3} {in}
+bv_Tbed	4	vcfall	stdout	bcftools view --no-version -T {regbed} {in}
+bv_T_excl	4	vcfall	stdout	bcftools view --no-version -T ^{reg2} {in}
+bv_S	4	vcfall	stdout	bcftools view --no-version -S {samples} {in}
+bv_G	4	vcfall	stdout	bcftools view --no-version -G {in}
+bv_v_snps	4	vcfall	stdout	bcftools view --no-version -v snps {in}
+bv_V_indels	4	vcfall	stdout	bcftools view --no-version -V indels {in}
+bv_m2M2	4	vcfall	stdout	bcftools view --no-version -m2 -M2 {in}
+bv_f_pass	4	vcfall	stdout	bcftools view --no-version -f PASS,. {in}
+bv_a	4	vcfall	stdout	bcftools view --no-version -a {in}
+bv_i_qual	4	vcfall	stdout	bcftools view --no-version -i 'QUAL>30' {in}
+bv_e_dp	4	vcfall	stdout	bcftools view --no-version -e 'INFO/DP<100 || QUAL<20' {in}
+bv_i_filter	4	vcfall	stdout	bcftools view --no-version -i 'FILTER="PASS"' {in}
+bv_i_type	4	vcfall	stdout	bcftools view --no-version -i 'TYPE="snp"' {in}
+bv_i_fmtdp	4	vcfall	stdout	bcftools view --no-version -i 'FMT/DP>20' {in}
+bv_i_fmtand	4	vcfall	stdout	bcftools view --no-version -i 'FMT/DP>10 & FMT/GQ>20' {in}
+bv_i_gt	4	vcfall	stdout	bcftools view --no-version -i 'GT="het"' {in}
+bv_i_af	4	vcfall	stdout	bcftools view --no-version -i 'AF>0.5' {in}
+bv_i_nalt	4	vcfall	stdout	bcftools view --no-version -i 'N_ALT>1 && INFO/DP>=10' {in}
+bv_e_id	4	vcfall	stdout	bcftools view --no-version -e 'ID="."' {in}
+bq_site	4	vcfevery	stdout	bcftools query -f '%CHROM:%POS %ID %REF %ALT %QUAL %FILTER %INFO/DP\n' {in}
+bq_info	4	vcfall	stdout	bcftools query -f '%CHROM\t%POS\t%INFO\n' {in}
+bq_samples	4	vcfall	stdout	bcftools query -H -f '%POS[\t%SAMPLE=%GT:%GQ]\n' {in}
+bq_list	4	vcfall	stdout	bcftools query -l {in}
+bq_i	4	vcfall	stdout	bcftools query -i 'QUAL>20' -f '%POS\t%QUAL[\t%DP]\n' {in}
+bq_r	4	vcfidx	stdout	bcftools query -r {region} -f '%CHROM\t%POS\t%REF\n' {in}
+bsort	4	vcfall	stdout	bcftools sort -T {rtmp} {in}
+bsort_Oz	4	vcfall	files	bcftools sort -T {rtmp} -Oz -o {o:sorted.vcf.gz} {in}
+bsort_spill	4	vcfsynth,vcfidx	files	bcftools sort --no-version -m 1M -T {rtmp} -Ob -o {o:sorted.bcf} {in}
+bconcat	4	vcfpair	stdout	bcftools concat --no-version {in} {in2}
+bconcat_f_Ob	4	vcfpair	stdout_vcf	bcftools concat --no-version -f {flist} -Ob
+bconcat_naive	4	vcfpair	files	bcftools concat --no-version --naive {in} {in2} -o {o:naive.vcf.gz}
+bindex_o	4	vcfidx	files	bcftools index -o {o:out.csi} {in}
+bindex_m	4	vcfidx	copy_idx	bcftools index -f -m 12 {in}
