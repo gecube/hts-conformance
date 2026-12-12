@@ -146,9 +146,15 @@ def run(binary, args, m, work, timeout, shared, copy):
         args = args.replace(" <{in}", "")
         stdin_path = inp
     in_path = inp
-    if copy:
+    if copy or m["kind"] == "fasta":
+        # faidx writes .fai/.gzi beside its input (even with --fai-idx, the .gzi of a BGZF FASTA): never in the corpus.
+        # copy_* modes get the bare file, so the command builds its own sidecars; other FASTA cases keep the oracle's.
         in_path = os.path.join(work, os.path.basename(inp))
         subprocess.run(["cp", "-c", inp, in_path], check=True)
+        if not copy:
+            for ext in (".fai", ".gzi"):
+                if os.path.exists(inp + ext):
+                    subprocess.run(["cp", "-c", inp + ext, in_path + ext], check=True)
     out_path = os.path.join(work, "out.bin")
     stdout_path = os.path.join(work, "stdout")
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
