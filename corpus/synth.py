@@ -22,7 +22,7 @@ out.write("@HD\tVN:1.6\tSO:unsorted\n")
 for name, length in contigs:
     out.write(f"@SQ\tSN:{name}\tLN:{length}\n")
 out.write("@RG\tID:rg1\tSM:S1\tLB:lib1\tPL:ILLUMINA\n@RG\tID:rg2\tSM:S1\tLB:lib2\tPL:ILLUMINA\n")
-out.write("@CO\tsynthetic corpus for hts-ports\n")
+out.write("@CO\tsynthetic corpus for hts-conformance\n")
 
 BASES = "ACGT"
 

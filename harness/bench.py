@@ -11,8 +11,8 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = {"c": os.path.join(ROOT, "oracle/prefix/bin/samtools"),
-       "rs": os.path.join(ROOT, "target/release/samtools"),
-       "go": os.path.join(ROOT, "go/bin/samtools")}
+       "rs": os.environ.get("SAMTOOLS_RS", os.path.join(os.path.dirname(ROOT), "samtools-rs/target/release/samtools")),
+       "go": os.environ.get("SAMTOOLS_GO", os.path.join(os.path.dirname(ROOT), "samtools-go/bin/samtools"))}
 BIG = os.path.join(ROOT, "corpus/data/synth/big.bam")
 CMDS = [  # (label, args, takes -@)
     ("view -h (SAM out)", "view -h --no-PG {t} {in}", True),

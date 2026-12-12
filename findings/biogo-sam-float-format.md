@@ -46,6 +46,6 @@ Tools storing floats in tags: minimap2 `de:f`, dorado `qs:f`/`du:f`, base-modifi
 
 ## Workaround in the port
 
-The port formats records itself (go/internal/hts/format.go ports `sam_format1` / `sam_format_aux1`);
-go/internal/hts/cfmt.go implements C's `%g` on `strconv` (with the macOS tie rule) and ports `kputd`, checked
+The port formats records itself ([samtools-go/internal/hts/format.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/format.go) ports `sam_format1` / `sam_format_aux1`);
+[samtools-go/internal/hts/cfmt.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/cfmt.go) implements C's `%g` on `strconv` (with the macOS tie rule) and ports `kputd`, checked
 against the oracle's libhts on 300,000 values. Marked `// findings/biogo-sam-float-format.md`.

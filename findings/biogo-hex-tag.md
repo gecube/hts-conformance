@@ -58,6 +58,6 @@ Convert `H` values at the boundary: after a BAM read, hex-decode the `Aux` value
 
 ## Workaround in the Go port
 
-The Go port does not use `sam.Aux` for output: it formats records from the raw BAM bytes (go/internal/hts/format.go,
+The Go port does not use `sam.Aux` for output: it formats records from the raw BAM bytes ([samtools-go/internal/hts/format.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/format.go),
 a port of `sam_format_aux1`), so `H` values are printed as stored, and BAM output copies the record bytes. Marked
 `// findings/biogo-hex-tag.md`.

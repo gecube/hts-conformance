@@ -60,6 +60,6 @@ Keep the original header text (read it separately, or for BAM from the binary he
 
 ## Workaround in the Go port
 
-The Go port decodes the BAM header itself (go/internal/hts/header.go, a port of `bam_hdr_read` +
+The Go port decodes the BAM header itself ([samtools-go/internal/hts/header.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/header.go), a port of `bam_hdr_read` +
 `sam_hdr_sanitise`) and writes the stored text byte for byte, or htslib's rebuilt text when the header was parsed
 (adding `@PG`); biogo's `sam.Header` is not used.

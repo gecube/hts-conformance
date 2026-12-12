@@ -41,5 +41,5 @@ pipelines), and concatenations of per-contig files where one is empty.
 
 ## Workaround in the Go port
 
-The port builds the index with its own port of `fai_build_core` (go/internal/faidx/index.go), not `fai.NewIndex`.
+The port builds the index with its own port of `fai_build_core` ([samtools-go/internal/faidx/index.go](https://github.com/gecube/samtools-go/blob/main/internal/faidx/index.go)), not `fai.NewIndex`.
 Marked `// findings/biogo-fai-empty-record.md`.

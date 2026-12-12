@@ -35,7 +35,7 @@ Gap. The GZI layout is defined by htslib (bgzip(1), "GZI FORMAT"); there is no S
 
 ## Workaround in the port
 
-`rs/src/faidx.rs` (`load_bytes`, `gzi_bytes`) collects the (compressed, uncompressed) start of each non-empty
+[`samtools-rs/src/faidx.rs`](https://github.com/gecube/samtools-rs/blob/main/src/faidx.rs) (`load_bytes`, `gzi_bytes`) collects the (compressed, uncompressed) start of each non-empty
 block while decompressing with `bgzf::io::Reader` and writes the count and the pairs after the first; the
 result is byte-identical to samtools' on the corpus. Marked `// findings/noodles-bgzf-no-gzi-builder.md`.
 

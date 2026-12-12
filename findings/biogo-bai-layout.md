@@ -56,7 +56,7 @@ Any BAM: these are layout choices, not data properties.
 
 ## Workaround in the port
 
-go/internal/hts/khash.go ports klib's khash (`kh_put`, `kh_resize`, `kh_del`, `kh_get`) and go/internal/hts/index.go
+[samtools-go/internal/hts/khash.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/khash.go) ports klib's khash (`kh_put`, `kh_resize`, `kh_del`, `kh_get`) and [samtools-go/internal/hts/index.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/index.go)
 ports `hts_idx_push`, `hts_idx_finish` (`update_loff`, `compress_binning`) and `idx_save_core`; offsets come from
-the port's htslib-style `Tell` (go/internal/hts/input.go). The result is byte-identical to `samtools index` on all
+the port's htslib-style `Tell` ([samtools-go/internal/hts/input.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/input.go)). The result is byte-identical to `samtools index` on all
 indexed corpus files, with and without `-@`.

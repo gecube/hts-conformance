@@ -34,5 +34,5 @@ region queries, whose first chunk usually starts in the block after the header).
 ## Workaround in the port
 
 The port first avoided `Header` and read the BSIZE of the current block from the file. It now uses its own BGZF
-reader (go/internal/hts/bgzf.go; `biogo-bgzf-compress-gzip-throughput.md`), which keeps each block's base and
+reader ([samtools-go/internal/hts/bgzf.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/bgzf.go); `biogo-bgzf-compress-gzip-throughput.md`), which keeps each block's base and
 compressed size itself, so the issue does not arise.

@@ -32,4 +32,4 @@ flye/hifiasm contigs written one sequence per line) write each sequence on one l
 ## Workaround in the Go port
 
 The port indexes with its own port of `fai_build_core` over a `bufio.Reader`, byte by byte
-(go/internal/faidx/index.go). Marked `// findings/biogo-fai-long-lines.md`.
+([samtools-go/internal/faidx/index.go](https://github.com/gecube/samtools-go/blob/main/internal/faidx/index.go)). Marked `// findings/biogo-fai-long-lines.md`.

@@ -1,4 +1,4 @@
-module hts-ports/probes/go
+module hts-conformance/probes/go
 
 go 1.27
 

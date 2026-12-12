@@ -25,6 +25,6 @@ htslib's `bgzf_read` moves `block_address` to the next block as soon as a block 
 
 The port first took biogo's `LastChunk().End` and, when `BlockLen() == 0`, read the BSIZE of the current block from
 the file to return `(base+BSIZE+1)<<16` (not from `Reader.Header.Extra`, which can be stale after `Seek`:
-`biogo-bgzf-seek-stale-header.md`). It now uses its own BGZF reader (go/internal/hts/bgzf.go,
+`biogo-bgzf-seek-stale-header.md`). It now uses its own BGZF reader ([samtools-go/internal/hts/bgzf.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/bgzf.go),
 `biogo-bgzf-compress-gzip-throughput.md`), whose `Tell` is htslib's `bgzf_tell`: `(next block, 0)` at a block end.
 Marked `// findings/biogo-bgzf-virtual-offset-block-end.md`.

@@ -48,8 +48,8 @@ indexes, cache them by hash, or compare them to a reference output see the diffe
 
 ## Workaround in the port
 
-`rs/src/index.rs` ports `hts_idx_push`, `hts_idx_finish`, `update_loff`, `compress_binning` and `idx_save_core`,
-and `rs/src/khash.rs` ports klib's khash (hash = key, quadratic probing, 0.77 load factor, kick-out rehash,
+[`samtools-rs/src/index.rs`](https://github.com/gecube/samtools-rs/blob/main/src/index.rs) ports `hts_idx_push`, `hts_idx_finish`, `update_loff`, `compress_binning` and `idx_save_core`,
+and [`samtools-rs/src/khash.rs`](https://github.com/gecube/samtools-rs/blob/main/src/khash.rs) ports klib's khash (hash = key, quadratic probing, 0.77 load factor, kick-out rehash,
 lazy deletion) so the bucket order is htslib's. The BAI bytes then match on all 394 indexed inputs, synth_big
 (1M reads) included. Marked `// findings/noodles-bai-bin-order.md`.
 

@@ -1,10 +1,10 @@
-oracle/src/
-oracle/prefix/
-corpus/data/
-target/
+# Built or fetched locally (may be symlinks to an existing build, hence no trailing slashes)
+/oracle/src
+/oracle/prefix
+/oracle/build.log
+/corpus/data
+/target-probes
+harness/out/
 *.part
 .DS_Store
-harness/out/
 __pycache__/
-target-probes/
-go/bin/

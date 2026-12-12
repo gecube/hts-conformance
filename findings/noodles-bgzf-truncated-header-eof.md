@@ -37,7 +37,7 @@ Interrupted transfers and writers killed mid-flush; the cut lands in a block hea
 
 ## Workaround in the port
 
-`rs/src/hts.rs`: the compressed source counts the bytes it has handed to noodles (shared with the multithreaded
+[`samtools-rs/src/hts.rs`](https://github.com/gecube/samtools-rs/blob/main/src/hts.rs): the compressed source counts the bytes it has handed to noodles (shared with the multithreaded
 reader's thread); when noodles reports EOF but more bytes were consumed than the blocks it decoded
 (`Reader::position()`), the port raises an error, as htslib does. Marked
 `// findings/noodles-bgzf-truncated-header-eof.md`.

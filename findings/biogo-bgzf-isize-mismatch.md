@@ -32,7 +32,7 @@ files pass `samtools quickcheck` and every `samtools` command.
 
 ## Workaround in the port
 
-The Go port now reads BGZF with its own decoder (go/internal/hts/bgzf.go, over klauspost/compress/flate; see
+The Go port now reads BGZF with its own decoder ([samtools-go/internal/hts/bgzf.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/bgzf.go), over klauspost/compress/flate; see
 `biogo-bgzf-compress-gzip-throughput.md`), which checks the CRC32 but not ISIZE, as htslib does: on the damaged
 `small.bam` above `view`, `view -c`, `flagstat`, `idxstats`, `index` and `quickcheck` match samtools (exit 0, same
-output). Marked `// findings/biogo-bgzf-isize-mismatch.md` in go/internal/hts/input.go.
+output). Marked `// findings/biogo-bgzf-isize-mismatch.md` in [samtools-go/internal/hts/input.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/input.go).

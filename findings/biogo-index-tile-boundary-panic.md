@@ -57,5 +57,5 @@ read to reach a new 16 kb window starts in the previous window. On the corpus's 
 ## Workaround in the port
 
 The port does not use biogo's index: it ports htslib's `hts_idx_push` / `hts_idx_finish` / `idx_save_core`
-(go/internal/hts/index.go), which also gives the byte-identical BAI the contract needs (see
+([samtools-go/internal/hts/index.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/index.go)), which also gives the byte-identical BAI the contract needs (see
 `biogo-bai-layout.md`).

@@ -41,7 +41,7 @@ Decompression dominates every read-only command: with biogo the port needs 4-5x 
 
 ## Workaround in the port
 
-go/internal/hts/bgzf.go: a BGZF reader and writer over klauspost/compress/flate with htslib's semantics (empty blocks
+[samtools-go/internal/hts/bgzf.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/bgzf.go): a BGZF reader and writer over klauspost/compress/flate with htslib's semantics (empty blocks
 skipped, CRC32 checked, ISIZE not checked, normalised virtual offsets, read-ahead and compression on `-@ N` workers in
 order, records kept within blocks as `bgzf_flush_try` does). biogo's `bgzf` is no longer used. Marked
 `// findings/biogo-bgzf-compress-gzip-throughput.md`.

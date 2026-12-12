@@ -41,7 +41,7 @@ needs more than 6 significant digits, or is >= 1e6 or < 1e-4, renders differentl
 
 ## Workaround in the port
 
-`rs/src/samfmt.rs` ports `sam_format_aux1`; `rs/src/numfmt.rs` calls the platform `snprintf("%g")` for `f`/`d`
+[`samtools-rs/src/samfmt.rs`](https://github.com/gecube/samtools-rs/blob/main/src/samfmt.rs) ports `sam_format_aux1`; [`samtools-rs/src/numfmt.rs`](https://github.com/gecube/samtools-rs/blob/main/src/numfmt.rs) calls the platform `snprintf("%g")` for `f`/`d`
 (so the port matches the oracle on its own libc, macOS quirk included) and ports `kputd` for `B:f`. Marked
 `// findings/noodles-sam-float-format.md`.
 

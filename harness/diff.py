@@ -1,9 +1,10 @@
 """Differential harness: runs every command of spec/commands.tsv on the corpus with the oracle (C samtools) and with
 each port, and compares them as the spec says.
 
-Usage: python3 -I harness/diff.py [--impl rs,go] [--case REGEX] [--file REGEX] [--slice N] [--jobs N] [--timeout S]
-                                  [--max-files N] [--list] [--bench]
-Ports are found at target/release/samtools (rs) and go/bin/samtools (go), or SAMTOOLS_RS / SAMTOOLS_GO.
+Usage: python3 -I harness/diff.py [--impl rs,go | --impl NAME=PATH,...] [--case REGEX] [--file REGEX] [--slice N]
+                                  [--jobs N] [--timeout S] [--max-files N] [--list] [--bench]
+Ports are found in sibling checkouts, ../samtools-rs/target/release/samtools (rs) and ../samtools-go/bin/samtools (go),
+or at SAMTOOLS_RS / SAMTOOLS_GO. `--impl NAME=PATH` tests any other samtools-compatible binary under that name.
 Failures go to harness/out/failures/<impl>/<case>/<kind>_<input>.txt (command, exit codes, a diff); a summary to harness/out/summary-<impls>.json.
 """
 import argparse
@@ -23,9 +24,10 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORACLE = os.path.join(ROOT, "oracle/prefix/bin/samtools")
+SIBLINGS = os.path.dirname(ROOT)
 IMPLS = {
-    "rs": os.environ.get("SAMTOOLS_RS", os.path.join(ROOT, "target/release/samtools")),
-    "go": os.environ.get("SAMTOOLS_GO", os.path.join(ROOT, "go/bin/samtools")),
+    "rs": os.environ.get("SAMTOOLS_RS", os.path.join(SIBLINGS, "samtools-rs/target/release/samtools")),
+    "go": os.environ.get("SAMTOOLS_GO", os.path.join(SIBLINGS, "samtools-go/bin/samtools")),
 }
 OUT = os.path.join(ROOT, "harness/out")
 
@@ -314,7 +316,7 @@ def make_shared(args, m, tmp):
         h = subprocess.run([ORACLE, "view", "-H", "--no-PG", m["path"]], capture_output=True).stdout
         shared["hdr"] = os.path.join(tmp, "new_header.sam")
         with open(shared["hdr"], "wb") as f:
-            f.write(h + b"@CO\treheadered by the hts-ports harness\n")
+            f.write(h + b"@CO\treheadered by the hts-conformance harness\n")
     if "{names}" in args:  # every 5th read name, and one that is in no file
         names = subprocess.run([ORACLE, "view", m["path"]], capture_output=True).stdout.split(b"\n")
         picked = list(dict.fromkeys(l.split(b"\t", 1)[0] for l in names if l))[::5]
@@ -354,8 +356,16 @@ def main():
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--bench", action="store_true", help="time each case on synth_big only, 3 runs, median")
     a = ap.parse_args()
-    impls = [i for i in a.impl.split(",") if i]
+    impls = []
+    for i in a.impl.split(","):
+        if "=" in i:  # NAME=PATH: any samtools-compatible binary
+            i, path = i.split("=", 1)
+            IMPLS[i] = os.path.abspath(os.path.expanduser(path))
+        if i and i not in ("c",):
+            impls.append(i)
     for i in impls:
+        if i not in IMPLS:
+            raise SystemExit(f"{i}: unknown implementation; give it as {i}=PATH")
         if not os.access(IMPLS[i], os.X_OK):
             raise SystemExit(f"{i}: no binary at {IMPLS[i]}")
     cases = [c for c in load_spec() if (not a.case or re.search(a.case, c["id"])) and (not a.slice or c["slice"] == a.slice)]

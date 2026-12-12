@@ -52,7 +52,7 @@ several chains and isolated programs, and headers edited by hand or filtered (`s
 
 ## Workaround in the port
 
-`rs/src/hrecs.rs` ports htslib's header records (`sam_hrecs_*`), `sam_hdr_link_pg`, `sam_hdr_pg_id` and
+[`samtools-rs/src/hrecs.rs`](https://github.com/gecube/samtools-rs/blob/main/src/hrecs.rs) ports htslib's header records (`sam_hrecs_*`), `sam_hdr_link_pg`, `sam_hdr_pg_id` and
 `sam_hdr_add_pg`. Marked `// findings/noodles-sam-programs-add.md`.
 
 ## Upstream

@@ -50,5 +50,5 @@ refs)`).
 
 ## Workaround in the Go port
 
-The Go port decodes the BAM header itself (go/internal/hts/header.go) and, like `sam_hdr_write`, appends `@SQ`
+The Go port decodes the BAM header itself ([samtools-go/internal/hts/header.go](https://github.com/gecube/samtools-go/blob/main/internal/hts/header.go)) and, like `sam_hdr_write`, appends `@SQ`
 lines built from the binary reference list when the text has none; biogo's `bam.Reader` is not used.

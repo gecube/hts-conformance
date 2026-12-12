@@ -37,7 +37,7 @@ Every BGZF file with the EOF marker block (all of samtools', Picard's, noodles' 
 
 ## Workaround in the port
 
-`rs/src/cmds.rs` (`build_index`) passes the offset taken after the last record to `IdxBuilder::finish`, not the
+[`samtools-rs/src/cmds.rs`](https://github.com/gecube/samtools-rs/blob/main/src/cmds.rs) (`build_index`) passes the offset taken after the last record to `IdxBuilder::finish`, not the
 position after the EOF read. Marked `// findings/noodles-bgzf-eof-virtual-position.md`.
 
 ## Upstream

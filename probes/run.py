@@ -15,9 +15,9 @@ canonical text; the texts are compared and each case is classified:
 
 Writes findings/GAPS.md and, for inspection, a JSON of all cases under the scratch directory (--json).
 
-Build the probes first (release builds, in target-probes/ so as not to block the ports' builds):
+Build the probes first (release builds, in target-probes/):
 
-  (cd probes/rs && CARGO_TARGET_DIR=$HOME/src/hts-ports/target-probes cargo build --release)
+  (cd probes/rs && CARGO_TARGET_DIR=../../target-probes cargo build --release)
   (cd probes/go && go build -o ../../target-probes/probe-go .)
   P=oracle/prefix; clang -O2 -I$P/include probes/c/idxdump.c $P/lib/libhts.a $P/lib/libdeflate.a -lz -lbz2 -lm \
       -lpthread -o target-probes/idxdump
@@ -260,6 +260,7 @@ def first_diff(a, b):
 
 def cut(s, n=160):
     s = s if isinstance(s, str) else str(s)
+    s = s.replace(os.path.expanduser("~"), "~")  # no local home paths in GAPS.md
     return s if len(s) <= n else s[:n] + "..."
 
 
