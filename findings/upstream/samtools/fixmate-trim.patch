@@ -1,0 +1,30 @@
+--- a/bam_mate.c
++++ b/bam_mate.c
+@@ -299,14 +299,16 @@
+     if (pos-oplen < end) {
+         // Partial CIGAR op?  Split existing tag.
+         cigar[old_i++] = bam_cigar_gen(end - (pos-oplen), op);
+-        new_cigar[j++] = bam_cigar_gen(pos-end, BAM_CSOFT_CLIP);
++        new_cigar[j++] = bam_cigar_gen((bam_cigar_type(op) & 1) ? pos-end : 0,
++                                       BAM_CSOFT_CLIP);
+     } else if (pos > end) {
+         // entirely off the chromosome; this will trigger CIGAR *, MQUAL 0
+         b->core.flag |= BAM_FUNMAP;
+         b->core.flag &= ~BAM_FPROPER_PAIR;
+     } else {
+         // CIGAR op started on the trim junction
+-        new_cigar[j++] = bam_cigar_gen(oplen, BAM_CSOFT_CLIP);
++        new_cigar[j++] = bam_cigar_gen((bam_cigar_type(op) & 1) ? oplen : 0,
++                                       BAM_CSOFT_CLIP);
+     }
+ 
+     // Replace trailing elements.
+@@ -315,7 +317,7 @@
+         oplen = bam_cigar_oplen(cigar[i]);
+         if (op == BAM_CHARD_CLIP) {
+             new_cigar[j++] = cigar[i];
+-        } else if (j > 0) {
++        } else if (j > 0 && (bam_cigar_type(op) & 1)) {
+             new_cigar[j-1] =
+                 bam_cigar_gen(bam_cigar_oplen(new_cigar[j-1]) + oplen,
+                               BAM_CSOFT_CLIP);

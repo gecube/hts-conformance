@@ -69,8 +69,9 @@ CRAM, and minibwa. Details are in `STATUS.md`.
 Found along the way and filed upstream:
 
 - htslib: #2234–#2236.
+- samtools: #2447–#2448.
 - bíogo/hts: #171–#180.
-- noodles: #528–#536.
+- noodles: #528–#537.
 - GenACGT: PR #1 and issues #2–#6.
 - Apple: one Feedback Assistant report on `%g`.
 

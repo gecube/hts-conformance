@@ -36,6 +36,8 @@ fn main() {
 8 4
 ```
 
+The same with a file cut inside its last quality line (`@r1\nACGTACGT\n+\nIIIIIIII\n@r2\nACGTACGT\n+\nIII`, no newline at the end) prints `8 8` and `8 3`.
+
 htslib's `fastq_parse1` reads quality lines until they add up to the sequence length and fails otherwise (`samtools import` exits 1, "truncated file"). The FASTQ format paper (Cock et al. 2010, NAR 38:1767, [PMC2847217](https://pmc.ncbi.nlm.nih.gov/articles/PMC2847217/)) gives the quality string the same length as the sequence.
 
 A possible fix: after reading the quality line, return `InvalidData` when its length differs from the sequence's (or, if wrapped records get supported as in #535, read quality lines until the lengths match and fail at EOF).
