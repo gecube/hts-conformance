@@ -10,8 +10,9 @@ here=${0:A:h}
 src=$here/src
 P=$here/prefix
 mkdir -p "$src" "$P/include" "$P/lib" "$P/bin"
-export MACOSX_DEPLOYMENT_TARGET=26.0
-jobs=$(sysctl -n hw.ncpu)
+# macOS: the minimum macOS GenACGT targets; CI sets the runner's own version (a newer minimum would not run there).
+[[ $OSTYPE == darwin* ]] && export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-26.0}
+jobs=$(getconf _NPROCESSORS_ONLN)
 
 fetch() {
   local url=$1 sha=$2 out=$src/${1:t}
@@ -24,16 +25,18 @@ fetch https://github.com/samtools/samtools/releases/download/1.25/samtools-1.25.
 fetch https://github.com/samtools/bcftools/releases/download/1.25/bcftools-1.25.tar.bz2 f96e583d2315998645bb56756f1c8f230c489512db2655b0f623198ebc8a2d99
 
 cd "$src"
-# libdeflate as a static library from its lib/ sources (no cmake), as GenACGT does.
+# libdeflate as a static library from its lib/ sources (no cmake), as GenACGT does. Both cpu_features.c files are
+# compiled; each is empty on the other architecture.
 if [[ ! -f $P/lib/libdeflate.a ]]; then
   rm -rf libdeflate-1.27 obj && tar xzf libdeflate-1.27.tar.gz && mkdir -p obj
-  for f in libdeflate-1.27/lib/*.c libdeflate-1.27/lib/arm/cpu_features.c; do
-    clang -O2 -arch arm64 -fvisibility=hidden -Ilibdeflate-1.27 -c $f -o obj/${f:h:t}-${f:t:r}.o
+  for f in libdeflate-1.27/lib/*.c libdeflate-1.27/lib/arm/cpu_features.c libdeflate-1.27/lib/x86/cpu_features.c; do
+    cc -O2 -fPIC -fvisibility=hidden -Ilibdeflate-1.27 -c $f -o obj/${f:h:t}-${f:t:r}.o
   done
   ar rcs "$P/lib/libdeflate.a" obj/*.o && cp libdeflate-1.27/libdeflate.h "$P/include/"
 fi
 D=(CPPFLAGS=-I$P/include LDFLAGS=-L$P/lib)
-# lzma.h is not in the macOS SDK (only the dylib is): CRAM's rarely used lzma codec is left out of the oracle.
+# lzma.h is not in the macOS SDK (only the dylib is): CRAM's rarely used lzma codec is left out of the oracle (on Linux too,
+# so both oracles are built alike).
 if [[ ! -x $P/bin/htsfile ]]; then
   rm -rf htslib-1.25 && tar xjf htslib-1.25.tar.bz2
   (cd htslib-1.25 && ./configure --prefix="$P" --disable-libcurl --disable-lzma --with-libdeflate $D >configure.log 2>&1 \

@@ -30,6 +30,10 @@ IMPLS = {
     "go": os.environ.get("SAMTOOLS_GO", os.path.join(SIBLINGS, "samtools-go/bin/samtools")),
 }
 OUT = os.path.join(ROOT, "harness/out")
+# A copy that costs no space where the filesystem can clone it (APFS on macOS; btrfs/XFS on Linux).
+CLONE = ["cp", "-c"] if sys.platform == "darwin" else ["cp", "--reflink=auto"]
+# ru_maxrss is in bytes on macOS and in KiB on Linux.
+RSS_UNIT = 1 if sys.platform == "darwin" else 1024
 
 
 def load_spec():
@@ -142,7 +146,7 @@ def expand(case, manifest, file_re):
 def run(binary, args, m, work, timeout, shared, copy):
     """Runs one command in `work`; stdout goes to work/stdout (big outputs stay out of memory).
     `shared` holds files every implementation gets at the same path ({hdr}, {names}); `copy` gives the command a clone
-    of its input (APFS, no extra space) when it writes beside or into it."""
+    of its input (a clone where the filesystem can) when it writes beside or into it."""
     inp = m["path"]
     stdin_path = None
     if " <{in}" in args:
@@ -153,11 +157,11 @@ def run(binary, args, m, work, timeout, shared, copy):
         # faidx writes .fai/.gzi beside its input (even with --fai-idx, the .gzi of a BGZF FASTA): never in the corpus.
         # copy_* modes get the bare file, so the command builds its own sidecars; other FASTA cases keep the oracle's.
         in_path = os.path.join(work, os.path.basename(inp))
-        subprocess.run(["cp", "-c", inp, in_path], check=True)
+        subprocess.run(CLONE + [inp, in_path], check=True)
         if not copy:
             for ext in (".fai", ".gzi"):
                 if os.path.exists(inp + ext):
-                    subprocess.run(["cp", "-c", inp + ext, in_path + ext], check=True)
+                    subprocess.run(CLONE + [inp + ext, in_path + ext], check=True)
     out_path = os.path.join(work, "out.bin")
     stdout_path = os.path.join(work, "stdout")
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
@@ -178,14 +182,14 @@ def run(binary, args, m, work, timeout, shared, copy):
         killed = []
         timer = threading.Timer(timeout, lambda: (killed.append(1), p.kill()))
         timer.start()
-        _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS (bytes on macOS)
+        _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS
         timer.cancel()
         reader.join()
         p.returncode = os.waitstatus_to_exitcode(status)
     code = "timeout" if killed else p.returncode
     secs = time.monotonic() - t
     return dict(code=code, stdout=stdout_path, stderr=err[0] if err else b"", out=out_path, in_path=in_path, argv=argv,
-                secs=secs, rss=usage.ru_maxrss)
+                secs=secs, rss=usage.ru_maxrss * RSS_UNIT)
 
 
 def first_difference(fa, fb, chunk=1 << 20):

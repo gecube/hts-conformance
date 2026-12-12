@@ -1,0 +1,94 @@
+name: Conformance
+
+# The oracle against itself, then both ports' main against the oracle. On macOS (the reference platform) a failure
+# fails the run; on Linux, where samtools prints some values through glibc instead, it is reported but allowed.
+# The 1M-read BAM and its lanes run weekly and on demand (full), not on every push.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Include the 1M-read BAM and its lanes
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: Harness (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            allowed-to-fail: false
+          - os: ubuntu-latest
+            allowed-to-fail: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.allowed-to-fail }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: zsh -e {0}
+    env:
+      FULL: ${{ github.event_name == 'schedule' || inputs.full == true }}
+    steps:
+      - name: zsh (Linux)
+        if: runner.os == 'Linux'
+        shell: sh
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends zsh
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hts-conformance
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gecube/samtools-rs
+          path: samtools-rs
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gecube/samtools-go
+          path: samtools-go
+          persist-credentials: false
+      - uses: ./hts-conformance/.github/actions/oracle
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: samtools-go/go.mod
+          cache-dependency-path: samtools-go/go.sum
+      - name: Build the ports
+        run: |
+          (cd samtools-rs && time cargo build --release --locked)
+          (cd samtools-go && time go build -o bin/samtools ./cmd/samtools)
+      - name: Oracle against itself
+        working-directory: hts-conformance
+        run: |
+          args=(--jobs $(getconf _NPROCESSORS_ONLN))
+          [[ $FULL == true ]] || args+=(--file '^(?!synth/synth_big$|lanes/lanes_big$)')
+          python3 -I harness/diff.py --impl self=oracle/prefix/bin/samtools $args
+      - name: Ports against the oracle
+        working-directory: hts-conformance
+        run: |
+          args=(--jobs $(getconf _NPROCESSORS_ONLN))
+          [[ $FULL == true ]] || args+=(--file '^(?!synth/synth_big$|lanes/lanes_big$)')
+          python3 -I harness/diff.py --impl rs,go $args
+      - name: Failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: failures-${{ runner.os }}
+          path: hts-conformance/harness/out
+          if-no-files-found: ignore

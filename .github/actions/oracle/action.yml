@@ -1,0 +1,57 @@
+name: Oracle and corpus
+description: >-
+  Builds the oracle (htslib, samtools, bcftools 1.25 with libdeflate 1.27) and the corpus of an hts-conformance
+  checkout, or restores both from the cache. Used by hts-conformance itself and by the ports' workflows.
+inputs:
+  root:
+    description: Path of the hts-conformance checkout, relative to the workspace
+    default: hts-conformance
+runs:
+  using: composite
+  steps:
+    - name: Packages (Linux)
+      if: runner.os == 'Linux'
+      shell: sh
+      run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends zsh zlib1g-dev libbz2-dev
+    - name: Deployment target (macOS)
+      if: runner.os == 'macOS'
+      shell: zsh -e {0}
+      run: |
+        sw_vers
+        print "MACOSX_DEPLOYMENT_TARGET=$(sw_vers -productVersion | cut -d. -f1).0" >> $GITHUB_ENV
+    - name: Restore the oracle
+      id: oracle
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ${{ inputs.root }}/oracle/src
+          ${{ inputs.root }}/oracle/prefix
+        key: oracle-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/oracle/build.sh', inputs.root)) }}
+    - name: Build the oracle
+      if: steps.oracle.outputs.cache-hit != 'true'
+      shell: zsh -e {0}
+      run: time ${{ inputs.root }}/oracle/build.sh
+    - name: Save the oracle
+      if: steps.oracle.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          ${{ inputs.root }}/oracle/src
+          ${{ inputs.root }}/oracle/prefix
+        key: ${{ steps.oracle.outputs.cache-primary-key }}
+    - name: Restore the corpus
+      id: corpus
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ inputs.root }}/corpus/data
+        key: corpus-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/oracle/build.sh', inputs.root), format('{0}/corpus/*', inputs.root)) }}
+    - name: Build the corpus
+      if: steps.corpus.outputs.cache-hit != 'true'
+      shell: zsh -e {0}
+      run: time ${{ inputs.root }}/corpus/gen.sh
+    - name: Save the corpus
+      if: steps.corpus.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ inputs.root }}/corpus/data
+        key: ${{ steps.corpus.outputs.cache-primary-key }}

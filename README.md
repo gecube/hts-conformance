@@ -39,9 +39,21 @@ The ports are looked up in sibling checkouts, `../samtools-rs/target/release/sam
 `../samtools-go/bin/samtools`. `SAMTOOLS_RS` and `SAMTOOLS_GO` override those paths. Failures go to
 `harness/out/failures/<impl>/<case>/`, one file per input with the command, the exit codes and a diff.
 
-The expected output is samtools' output on macOS. samtools prints float tags with libc's `%g`, and macOS libc differs
-from glibc on exact ties (`KNOWN_DISCREPANCIES.md`, row 13). On Linux the oracle has to be built there, and the Go
-port, which reproduces the macOS behaviour, will differ on those values.
+The expected output is samtools' output on the platform the harness runs on, with the oracle built there. macOS is the
+reference platform. samtools prints float tags with libc's `%g`, and macOS libc differs from glibc on exact ties
+(`KNOWN_DISCREPANCIES.md`, row 13); both ports follow the libc of the platform they run on.
+
+`oracle/build.sh` and `corpus/gen.sh` run on macOS and on Linux (zsh, a C compiler, zlib and bzip2 headers).
+
+## CI
+
+`.github/workflows/conformance.yml` runs the oracle against itself and then both ports' main against the oracle, on
+macOS (arm64, required) and on Linux (x86-64, reported but allowed to fail). Pushes skip the 1M-read BAM and its lanes;
+the weekly run and a manual run (`full`) include them. The oracle and the corpus are cached, keyed on the scripts that
+make them.
+
+The ports use the same steps through `.github/actions/oracle`, on the hts-conformance commit their `CONFORMANCE` file
+pins.
 
 ## Status
 

@@ -13,6 +13,9 @@ S=$root/oracle/prefix/bin/samtools
 src=$root/oracle/src
 data=$here/data
 rm -rf "$data" && mkdir -p "$data"/{up,sorted,synth,bad}
+# A copy that costs no space where the filesystem can clone (APFS; btrfs/XFS on Linux), a plain copy elsewhere.
+if [[ $OSTYPE == darwin* ]]; then clone() { cp -c "$@"; } else clone() { cp --reflink=auto "$@"; } fi
+size_of() { wc -c < "$1" | tr -d ' '; }
 
 typeset -A seen
 for f in $src/htslib-1.25/test/**/*.(sam|bam) $src/samtools-1.25/test/**/*.(sam|bam); do
@@ -37,7 +40,7 @@ python3 -I "$here/synth.py" 10000 9 | "$S" view -b --no-PG -o "$data/synth/unsor
 
 # Damaged files: truncated (no EOF block), cut mid-block, not BGZF, empty, header only.
 small=$data/synth/small.bam
-size=$(stat -f %z "$small")
+size=$(size_of "$small")
 head -c $((size - 28)) "$small" > "$data/bad/no_eof.bam"
 head -c $((size / 2)) "$small" > "$data/bad/half.bam"
 print -n "not a bam file" > "$data/bad/text.bam"
@@ -51,13 +54,13 @@ for b in small big; do
   "$S" view -b --no-PG -r rg2 -o "$data/lanes/$b.l2.bam" "$data/synth/$b.bam"
 done
 
-# FASTA for faidx (slice 2): upstream test FASTAs (APFS clones, no extra space) and synthetic shapes (synth_fa.py),
+# FASTA for faidx (slice 2): upstream test FASTAs (clones, no extra space where possible) and synthetic shapes (synth_fa.py),
 # plus BGZF-compressed copies. Each gets the oracle's .fai (and .gzi) beside it, so region queries never write here;
 # a file the oracle cannot index stays in, unindexed, for the error path of `faidx` itself.
 mkdir -p "$data/fasta"
 for f in $src/htslib-1.25/test/**/*.(fa|fasta) $src/samtools-1.25/test/**/*.(fa|fasta) $src/bcftools-1.25/test/**/*.(fa|fasta); do
-  (( $(stat -f %z "$f") < 5000000 )) || continue
-  rel=${f#$src/}; cp -c "$f" "$data/fasta/up__${${rel//\//__}%.*}.fa"
+  (( $(size_of "$f") < 5000000 )) || continue
+  rel=${f#$src/}; clone "$f" "$data/fasta/up__${${rel//\//__}%.*}.fa"
 done
 python3 -I "$here/synth_fa.py" "$data/fasta" ${SYNTH_FA:-20000000}
 for b in w60 big; do "$root/oracle/prefix/bin/bgzip" -c "$data/fasta/$b.fa" > "$data/fasta/$b.fa.gz"; done
