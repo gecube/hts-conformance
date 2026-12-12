@@ -16,11 +16,11 @@ S=$root/oracle/prefix/bin/samtools
 src=$root/oracle/src
 data=$here/data
 part=${1:-all}
-if [[ $part == all ]]; then
-rm -rf "$data" && mkdir -p "$data"/{up,sorted,synth,bad}
 # A copy that costs no space where the filesystem can clone (APFS; btrfs/XFS on Linux), a plain copy elsewhere.
 if [[ $OSTYPE == darwin* ]]; then clone() { cp -c "$@"; } else clone() { cp --reflink=auto "$@"; } fi
 size_of() { wc -c < "$1" | tr -d ' '; }
+if [[ $part == all ]]; then
+rm -rf "$data" && mkdir -p "$data"/{up,sorted,synth,bad}
 
 typeset -A seen
 for f in $src/htslib-1.25/test/**/*.(sam|bam) $src/samtools-1.25/test/**/*.(sam|bam); do
@@ -95,7 +95,7 @@ python3 -I "$here/synth_fq.py" "$data/fastq" 4000 21
 "$root/oracle/prefix/bin/bgzip" -c "$data/fastq/casava_R1.fq" > "$data/fastq/casava_bgzf_R1.fq.gz"
 "$root/oracle/prefix/bin/bgzip" -c "$data/fastq/casava_R2.fq" > "$data/fastq/casava_bgzf_R2.fq.gz"
 for f in $src/samtools-1.25/test/bam2fq/*.fq.expected $src/samtools-1.25/test/import/*.fq; do
-  cp -c "$f" "$data/fastq/up__${${f:t}%.expected}"
+  clone "$f" "$data/fastq/up__${${f:t}%.expected}"
 done
 
 {
