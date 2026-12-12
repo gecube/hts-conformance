@@ -1,0 +1,36 @@
+# The contract both ports are held to: each line is one command as the harness runs it, on each input of a set.
+# Columns: id <TAB> slice <TAB> inputs <TAB> compare <TAB> args
+#   inputs:  all (every corpus file but bad/), indexed (has .bai), bad (damaged files), every (all + bad), synth
+#   compare: stdout      stdout bytes and exit code must equal the oracle's
+#            exit        exit code only
+#            out_bam     {out} decoded by the oracle (view -h --no-PG) must equal; exit codes equal
+#            stdout_bam  stdout is BAM, decoded by the oracle as above
+#            out_bytes   {out} must be byte-identical (an index built from the same input)
+#            copy_bai    {in} is a private copy; {in}.bai it writes must be byte-identical
+#   args:    {in} input, {out} output path, {region} each region the harness derives, {regions2} two overlapping
+#            regions; "<{in}" feeds the file on stdin
+# GenACGT's own calls (Sources/) are the source of these flags; see README.
+view_h	1	every	stdout	view -h --no-PG {in}
+view_H	1	every	stdout	view -H --no-PG {in}
+view_plain	1	all	stdout	view {in}
+view_F900	1	all	stdout	view -F 0x900 {in}
+view_f2_q20	1	all	stdout	view -f 0x2 -q 20 {in}
+view_c	1	all	stdout	view -c {in}
+view_c_F904	1	all	stdout	view -c -F 0x904 {in}
+view_threads	1	all	stdout	view -@ 4 -h --no-PG {in}
+view_stdin	1	all	stdout	view -h --no-PG - <{in}
+view_region	1	indexed	stdout	view {in} {region}
+view_regions2	1	indexed	stdout	view {in} {regions2}
+view_region_c	1	indexed	stdout	view -c {in} {region}
+view_keep_tag	1	all	stdout	view --keep-tag RG,NM --no-PG {in}
+view_b	1	all	out_bam	view -b --no-PG -o {out} {in}
+view_b1	1	all	out_bam	view -b -1 --no-PG -o {out} {in}
+view_u	1	all	stdout_bam	view -u --no-PG {in}
+index_o	1	indexed	out_bytes	index -o {out} {in}
+index_threads	1	indexed	out_bytes	index -@ 4 -o {out} {in}
+index_inplace	1	indexed	copy_bai	index {in}
+idxstats	1	indexed	stdout	idxstats {in}
+flagstat	1	all	stdout	flagstat {in}
+flagstat_threads	1	all	stdout	flagstat -@ 4 {in}
+quickcheck_v	1	every	stdout	quickcheck -v {in}
+quickcheck	1	every	exit	quickcheck {in}
