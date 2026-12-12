@@ -3,6 +3,7 @@
 /oracle/prefix
 /oracle/build.log
 /corpus/data
+/corpus/perf
 /target-probes
 harness/out/
 *.part

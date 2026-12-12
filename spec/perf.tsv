@@ -1,0 +1,53 @@
+# Performance contract: harness/bench.py runs each row on samtools 1.25 (the oracle) and on each port, in the same
+# run on the same machine, and compares the ports with the oracle as ratios (port / samtools). README.md and
+# PERFORMANCE.md say why these budgets and how the numbers are taken.
+#
+# Budgets per port. wall and cpu (user + sys) are ratios of medians; rss is "ratio of samtools' peak + slack MiB".
+# wall and cpu are only checked when samtools' median wall time is at least `min_wall` seconds: below that, process
+# start-up and timer resolution decide the ratio.
+#!budget rs wall=1.10 cpu=1.10 rss=2.0+64
+#!budget go wall=1.50 cpu=2.00 rss=2.0+64
+#!option min_wall=0.25
+#
+# Inputs: `perf` paths are under corpus/perf (corpus/gen.sh --perf: 5M pairs, 10M reads); `ci` paths are under
+# corpus/data (the normal corpus: 1M reads). `lit:` is a literal argument; `gen:` is made by bench.py into its
+# temporary directory with the oracle (gen:fastq1/gen:fastq2 from the `pe` input, gen:regions from the `fa` input).
+#!input sorted   perf=sorted.bam         ci=synth/big.bam
+#!input region   perf=lit:chr2:1-20000000 ci=lit:chr1
+#!input unsorted perf=pe.bam             ci=pebig/big.bam
+#!input pe       perf=pe.bam             ci=pebig/big.bam
+#!input md       perf=md.bam             ci=mdbig/big.bam
+#!input l1       perf=lanes.L1.bam       ci=lanes/big.l1.bam
+#!input l2       perf=lanes.L2.bam       ci=lanes/big.l2.bam
+#!input fa       perf=ref.fa             ci=fasta/big.fa
+#!input regions  perf=regions.txt        ci=gen:regions
+#!input fq1      perf=r1.fq.gz           ci=gen:fastq1
+#!input fq2      perf=r2.fq.gz           ci=gen:fastq2
+#
+# Columns: id, slice, threads (1 = no -@, one thread; N > 1 = -@ N; - = the command takes no -@), the budget override
+# for this row (port:metric=value;..., or -), and the command. {t} is the -@ option, {out} a path in the temporary
+# directory, {tmp} a temporary-file prefix there, {name} an input above. Standard output goes to /dev/null.
+id	slice	threads	budget	command
+view_sam	1	1,4,8	-	view -h --no-PG {t} {sorted}
+view_bam	1	1,4,8	-	view -b --no-PG {t} -o {out}.bam {sorted}
+view_count	1	1,4,8	-	view -c {t} {sorted}
+view_region	1	1,4,8	-	view -c {t} {sorted} {region}
+view_filter	1	1,4	-	view -c {t} -q 30 -f 0x2 -F 0x900 {sorted}
+index	1	1,4,8	-	index {t} -o {out}.bai {sorted}
+idxstats	1	-	-	idxstats {sorted}
+flagstat	1	1,4,8	-	flagstat {t} {sorted}
+quickcheck	1	-	-	quickcheck -v {sorted}
+view_expr	2	1,4	-	view -c {t} -e 'mapq >= 30 && [NM] < 2 && !flag.dup' {sorted}
+sort	2	1,4,8	-	sort {t} --no-PG -T {tmp} -o {out}.bam {unsorted}
+sort_m50	2	1,4,8	-	sort -m 50M {t} --no-PG -T {tmp} -o {out}.bam {unsorted}
+sort_name	2	4	-	sort -n {t} --no-PG -T {tmp} -o {out}.bam {sorted}
+merge	2	1,4,8	-	merge {t} --no-PG -f -o {out}.bam {l1} {l2}
+cat	2	-	-	cat --no-PG -o {out}.bam {l1} {l2}
+faidx	2	-	-	faidx {fa} -r {regions} -o {out}.fa
+collate	3	1,4,8	-	collate -O -u {t} --no-PG {pe} {tmp}
+collate_fast	3	1,4	-	collate -f -O -u {t} --no-PG {pe} {tmp}
+fixmate	3	1,4,8	-	fixmate -m {t} --no-PG {pe} {out}.bam
+markdup	3	1,4,8	-	markdup {t} --no-PG {md} {out}.bam
+markdup_optical	3	1,4	-	markdup -S -d 100 {t} -T {tmp} --no-PG {md} {out}.bam
+fastq	3	1,4,8	-	fastq -n -F 0x900 {t} -c 1 -1 {out}.1.fq.gz -2 {out}.2.fq.gz -0 /dev/null -s /dev/null {pe}
+import	3	1,4,8	-	import -1 {fq1} -2 {fq2} -O bam {t} --no-PG -o {out}.bam

@@ -1,0 +1,65 @@
+name: Performance
+
+# harness/bench.py on the normal corpus's 1M-read inputs (spec/perf.tsv, set `ci`), against the oracle built in the
+# same job, on macOS arm64. Runners are shared virtual machines, so the budgets and baselines are widened by --slack
+# 1.5 and the job fails only on large misses; the authoritative numbers come from the local perf set
+# (corpus/gen.sh --perf, PERFORMANCE.md).
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bench:
+    name: Benchmarks (macOS arm64)
+    runs-on: macos-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: zsh -e {0}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hts-conformance
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gecube/samtools-rs
+          path: samtools-rs
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gecube/samtools-go
+          path: samtools-go
+          persist-credentials: false
+      - uses: ./hts-conformance/.github/actions/oracle
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: samtools-go/go.mod
+          cache-dependency-path: samtools-go/go.sum
+      - name: Build the ports
+        run: |
+          (cd samtools-rs && cargo build --release --locked)
+          (cd samtools-go && go build -o bin/samtools ./cmd/samtools)
+      - name: Machine
+        run: sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers; uptime
+      - name: Benchmarks
+        working-directory: hts-conformance
+        run: python3 -I harness/bench.py --set ci --reps 3 --slack 1.5 --max-load 6 --wait 600 --summary $GITHUB_STEP_SUMMARY
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-ci-macos
+          path: hts-conformance/harness/out/perf-ci.json
+          if-no-files-found: ignore

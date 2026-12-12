@@ -16,6 +16,8 @@ S=$root/oracle/prefix/bin/samtools
 src=$root/oracle/src
 data=$here/data
 part=${1:-all}
+# The performance set (corpus/perf, for harness/bench.py) is separate: corpus/gen.sh --perf.
+[[ $part == --perf ]] && exec "$here/gen_perf.sh"
 # A copy that costs no space where the filesystem can clone (APFS; btrfs/XFS on Linux), a plain copy elsewhere.
 if [[ $OSTYPE == darwin* ]]; then clone() { cp -c "$@"; } else clone() { cp --reflink=auto "$@"; } fi
 size_of() { wc -c < "$1" | tr -d ' '; }
