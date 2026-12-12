@@ -1,0 +1,46 @@
+diff --git a/internal/index.go b/internal/index.go
+index 5a33994..6674dce 100644
+--- a/internal/index.go
++++ b/internal/index.go
+@@ -126,24 +126,25 @@ found:
+ 		return errors.New("index: attempt to add record out of position sort order")
+ 	}
+ 	i.LastRecord = r.Start()
+-	eiv := r.End() / TileWidth
+-	if eiv == len(ref.Intervals) {
+-		if eiv > biv {
+-			panic("index: unexpected alignment length")
++	// The last tile the record overlaps: End is exclusive. A record with no
++	// reference length (End == Start) covers the tile it starts in.
++	eiv := (r.End() - 1) / TileWidth
++	if eiv < biv {
++		eiv = biv
++	}
++	// Every tile the record overlaps that has no offset yet gets the record's
++	// offset, as in htslib's insert_to_l. Records arrive in start order, so
++	// tiles below len(ref.Intervals) were handled by earlier records.
++	if eiv >= len(ref.Intervals) {
++		intvs := make([]bgzf.Offset, eiv+1)
++		copy(intvs, ref.Intervals)
++		from := len(ref.Intervals)
++		if from < biv {
++			from = biv
+ 		}
+-		ref.Intervals = append(ref.Intervals, c.Begin)
+-	} else if eiv > len(ref.Intervals) {
+-		intvs := make([]bgzf.Offset, eiv)
+-		if len(ref.Intervals) > biv {
+-			biv = len(ref.Intervals)
++		for iv := from; iv <= eiv; iv++ {
++			intvs[iv] = c.Begin
+ 		}
+-		for iv, offset := range intvs[biv:eiv] {
+-			if !isZero(offset) {
+-				panic("index: unexpected non-zero offset")
+-			}
+-			intvs[iv+biv] = c.Begin
+-		}
+-		copy(intvs, ref.Intervals)
+ 		ref.Intervals = intvs
+ 	}
+ 
