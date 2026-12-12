@@ -1,4 +1,4 @@
-# Status (12 December 2026, slices 1 and 2)
+# Status (13 December 2026, slices 1 to 3)
 
 ## Slice 1: view, index, idxstats, flagstat, quickcheck
 
@@ -77,6 +77,39 @@ go now honours `-@` (before, it ran about 8 goroutines whatever `-@` said, which
 Reading is 2.5-3.9x samtools: pure-Go inflate against libdeflate. sort and merge (by hand, synth_big, `-m 50M`):
 rs within noise of samtools; go 1.04-1.3x wall, about 1.4x CPU.
 
+## Slice 3: collate, fixmate, markdup, fastq/fasta, import
+
+The contract follows GenACGT's calls (collate | fixmate | sort | markdup, fastq with gzip output and threads, import of
+paired FASTQ) and samtools' own tests for these commands. New corpus: paired-end BAMs with real and optical duplicates
+(`pe`, `md`, and the 1M-read `pebig`/`mdbig`), samtools' markdup and fastq test inputs, FASTQ/paired FASTQ for import
+(CASAVA, UMI, barcodes, SAM tags in comments), SAM text input. The oracle checked against itself first:
+24,967/24,967.
+
+Full run of all slices on 13 December (both ports in one run, the 1M-read inputs included):
+
+| Port | Slice 3 | Slice 2 | Slice 1 | Code |
+|---|---|---|---|---|
+| rs | 24,958/24,967 (9 known) | 25,453/25,453 | 19,577/19,577 | 14,403 lines |
+| go | 24,958/24,967 (9 known) | 25,453/25,453 | 19,577/19,577 | 22,336 lines |
+
+Slices 1 and 2 have more comparisons than before because their cases also run on the new paired-end and markdup
+BAMs (561 more in slice 1). The 9 known
+cases are `fastq_index_files` on inputs whose BC tag is the record's last: samtools 1.25 reads the second index from
+heap bytes past the record (samtools#2447, `KNOWN_DISCREPANCIES.md` row 16, `spec/known.tsv`). In that run go also
+failed 94 gzip-output cases: a harness bug (the first port's comparison left decompressed copies in the oracle's
+directory), fixed in `harness/diff.py`; those cases pass for both ports.
+
+Both ports now detect their input as htslib does: BAM, SAM text (plain, gzip, BGZF), FASTQ/FASTA. They port collate's
+ks_introsort and hash_X31_Wang with its temporary files, fixmate's sanitizer and mate tagging, markdup's read window,
+pair and single hashes, optical chains and supplementary pass, htslib's FASTQ writer and reader. markdup sorts optical
+chains with the platform's `qsort`; go reproduces macOS libc's order (`KNOWN_DISCREPANCIES.md` row 18).
+
+Speed for slice 3 is not measured yet; the benchmarks move to `PERFORMANCE.md` with per-command budgets.
+
+Filed from slice 3: samtools#2447 (fastq `--index-format` reads past the BC tag), samtools#2448 (fixmate's trim makes
+a CIGAR longer than SEQ, and the BAM cannot be read back), noodles#537 (a FASTQ record with a short quality line reads
+without an error).
+
 ## Found outside the libraries
 
 - samtools 1.25 `flagstat -@ N` hangs on a BAM cut inside its header block
@@ -86,4 +119,5 @@ rs within noise of samtools; go 1.04-1.3x wall, about 1.4x CPU.
 
 ## Next
 
-Slice 3: collate, fixmate, markdup, fastq, import. Then VCF/BCF and bcftools, mpileup/call, CRAM, minibwa.
+Slice 4: VCF/BCF and bcftools (view, index, query, sort, concat; a `bcftools` binary in each port). Then mpileup/call,
+CRAM, minibwa.
