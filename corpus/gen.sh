@@ -44,12 +44,33 @@ print -n "not a bam file" > "$data/bad/text.bam"
 : > "$data/bad/empty.bam"
 "$S" view -H -b --no-PG -o "$data/bad/header_only.bam" "$small"
 
+# Lanes: each synthetic BAM split by read group into two sorted BAMs, for merge and cat (slice 2).
+mkdir -p "$data/lanes"
+for b in small big; do
+  "$S" view -b --no-PG -r rg1 -o "$data/lanes/$b.l1.bam" "$data/synth/$b.bam"
+  "$S" view -b --no-PG -r rg2 -o "$data/lanes/$b.l2.bam" "$data/synth/$b.bam"
+done
+
+# FASTA for faidx (slice 2): upstream test FASTAs (APFS clones, no extra space) and synthetic shapes (synth_fa.py),
+# plus BGZF-compressed copies. Each gets the oracle's .fai (and .gzi) beside it, so region queries never write here;
+# a file the oracle cannot index stays in, unindexed, for the error path of `faidx` itself.
+mkdir -p "$data/fasta"
+for f in $src/htslib-1.25/test/**/*.(fa|fasta) $src/samtools-1.25/test/**/*.(fa|fasta) $src/bcftools-1.25/test/**/*.(fa|fasta); do
+  (( $(stat -f %z "$f") < 5000000 )) || continue
+  rel=${f#$src/}; cp -c "$f" "$data/fasta/up__${${rel//\//__}%.*}.fa"
+done
+python3 -I "$here/synth_fa.py" "$data/fasta" ${SYNTH_FA:-20000000}
+for b in w60 big; do "$root/oracle/prefix/bin/bgzip" -c "$data/fasta/$b.fa" > "$data/fasta/$b.fa.gz"; done
+for f in $data/fasta/*.(fa|fa.gz); do "$S" faidx "$f" 2>/dev/null || rm -f "$f.fai" "$f.gzi"; done
+
 {
-  print -r -- $'name\tpath\tkind\tindexed'
-  for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0'; done
-  for f in $data/sorted/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tsorted\t1'; done
-  for f in $data/synth/*.bam; do i=0; [[ -f $f.bai ]] && i=1; print -r -- "synth_${f:t:r}"$'\t'"$f"$'\tsynth\t'$i; done
-  for f in $data/bad/*.bam; do print -r -- "bad_${f:t:r}"$'\t'"$f"$'\tbad\t0'; done
+  print -r -- $'name\tpath\tkind\tindexed\tpath2'
+  for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0\t'; done
+  for f in $data/sorted/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tsorted\t1\t'; done
+  for f in $data/synth/*.bam; do i=0; [[ -f $f.bai ]] && i=1; print -r -- "synth_${f:t:r}"$'\t'"$f"$'\tsynth\t'$i$'\t'; done
+  for f in $data/bad/*.bam; do print -r -- "bad_${f:t:r}"$'\t'"$f"$'\tbad\t0\t'; done
+  for f in $data/lanes/*.l1.bam; do print -r -- "lanes_${${f:t}%.l1.bam}"$'\t'"$f"$'\tlanes\t0\t'"${f%.l1.bam}.l2.bam"; done
+  for f in $data/fasta/*.(fa|fa.gz); do i=0; [[ -f $f.fai ]] && i=1; print -r -- "fa_${f:t}"$'\t'"$f"$'\tfasta\t'$i$'\t'; done
 } > "$data/manifest.tsv"
 print "corpus: $(($(wc -l < $data/manifest.tsv) - 1)) files, $(du -sh $data | cut -f1)"
 awk -F'\t' 'NR>1{k[$3]++; if($4==1)ix++} END{for(x in k) printf "  %s %d\n", x, k[x]; printf "  indexed %d\n", ix}' "$data/manifest.tsv"

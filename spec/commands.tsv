@@ -1,14 +1,18 @@
 # The contract both ports are held to: each line is one command as the harness runs it, on each input of a set.
 # Columns: id <TAB> slice <TAB> inputs <TAB> compare <TAB> args
-#   inputs:  all (every corpus file but bad/), indexed (has .bai), bad (damaged files), every (all + bad), synth
+#   inputs:  all (every corpus BAM but bad/), indexed (has .bai), bad (damaged files), every (all + bad), synth,
+#            lanes (two sorted BAMs split by read group: {in} and {in2}), fasta (every FASTA), fasta_indexed (has .fai)
 #   compare: stdout      stdout bytes and exit code must equal the oracle's
 #            exit        exit code only
 #            out_bam     {out} decoded by the oracle (view -h --no-PG) must equal; exit codes equal
 #            stdout_bam  stdout is BAM, decoded by the oracle as above
 #            out_bytes   {out} must be byte-identical (an index built from the same input)
 #            copy_bai    {in} is a private copy; {in}.bai it writes must be byte-identical
+#            copy_fai    {in} is a private copy; {in}.fai (and .gzi) it writes must be byte-identical, stdout equal
+#            copy_bam    {in} is a private copy the command rewrites in place; decoded, it must equal
 #   args:    {in} input, {out} output path, {region} each region the harness derives, {regions2} two overlapping
-#            regions; "<{in}" feeds the file on stdin
+#            regions; "<{in}" feeds the file on stdin; {in2} the second lane; {tmp} a temp-file prefix (sort -T);
+#            {hdr} the input's header plus one @CO line; {names} a read-name list (every 5th name and one missing)
 # GenACGT's own calls (Sources/) are the source of these flags; see README.
 view_h	1	every	stdout	view -h --no-PG {in}
 view_H	1	every	stdout	view -H --no-PG {in}
@@ -34,3 +38,44 @@ flagstat	1	all	stdout	flagstat {in}
 flagstat_threads	1	all	stdout	flagstat -@ 4 {in}
 quickcheck_v	1	every	stdout	quickcheck -v {in}
 quickcheck	1	every	exit	quickcheck {in}
+view_h_pg	2	all	stdout	view -h {in}
+view_N	2	all	stdout	view -N {names} {in}
+view_u_F900_N_stdin	2	all	stdout_bam	view -u -F 0x900 -N {names} - <{in}
+view_e_pairkey_lo	2	all	stdout	view -e '((pos < mpos) * pos + (pos >= mpos) * mpos) % 100 < 50' {in}
+view_e_pairkey_hi_u	2	all	stdout_bam	view -u -@ 2 -e '((pos < mpos) * pos + (pos >= mpos) * mpos) % 100 >= 50' {in}
+view_e_rname	2	all	stdout	view -e 'rname=="chrM" || rname=="chrY"' {in}
+view_e_window	2	all	stdout	view -F 0x900 -e '(rname=="chr1" && endpos>=1000000 && pos<=200000000) || rname=="chrM"' {in}
+view_e_flags	2	all	stdout	view -c -e 'mapq >= 30 && !(flag & 0x400)' {in}
+view_e_tags	2	all	stdout	view -e '[NM] > 2 || exists([XS])' {in}
+view_e_regex	2	all	stdout	view -e 'qname =~ "^r1" && [RG] == "rg1"' {in}
+view_e_seq	2	all	stdout	view -e 'seq =~ "^ACG" || length(seq) > 200' {in}
+view_e_float	2	all	stdout	view -e '[XF] > 1.5' {in}
+view_e_fields	2	all	stdout	view -c -e 'sclen > 0 || tlen < 0 || ncigar > 1' {in}
+view_e_library	2	all	stdout	view -c -e 'library == "lib1"' {in}
+view_e_array_error	2	all	stdout	view -e '[ZB] && !mapq' {in}
+view_e_syntax_error	2	synth	stdout	view -e 'mapq >>' {in}
+sort_coord	2	every	out_bam	sort --no-PG -o {out} {in}
+sort_name	2	all	out_bam	sort -n --no-PG -o {out} {in}
+sort_threads	2	all	out_bam	sort -@ 4 --no-PG -o {out} {in}
+sort_l1_stdin	2	all	out_bam	sort -l 1 --no-PG -o {out} - <{in}
+sort_u_stdout	2	all	stdout_bam	sort -u --no-PG {in}
+sort_pg	2	synth	stdout_bam	sort {in}
+sort_tmpfiles	2	synth	out_bam	sort -m 1M -T {tmp} --no-PG -o {out} {in}
+merge_lanes	2	lanes	out_bam	merge --no-PG -o {out} {in} {in2}
+merge_lanes_cp	2	lanes	out_bam	merge -c -p --no-PG -o {out} {in} {in2}
+merge_lanes_u	2	lanes	stdout_bam	merge -u --no-PG -o - {in} {in2}
+merge_lanes_threads	2	lanes	out_bam	merge -@ 4 --no-PG -o {out} {in} {in2}
+merge_self	2	indexed	out_bam	merge -s 42 --no-PG -o {out} {in} {in}
+merge_self_cp	2	indexed	out_bam	merge -c -p --no-PG -o {out} {in} {in}
+cat_self	2	all	out_bam	cat --no-PG -o {out} {in} {in}
+cat_lanes	2	lanes	out_bam	cat --no-PG -o {out} {in} {in2}
+cat_stdout	2	all	stdout_bam	cat -o - {in} {in}
+reheader_stdout	2	all	stdout_bam	reheader --no-PG {hdr} {in}
+reheader_pg	2	all	stdout_bam	reheader {hdr} {in}
+reheader_inplace	2	all	copy_bam	reheader --no-PG -i {hdr} {in}
+faidx_index	2	fasta	copy_fai	faidx {in}
+faidx_region	2	fasta_indexed	stdout	faidx {in} {region}
+faidx_regions2	2	fasta_indexed	stdout	faidx {in} {regions2}
+faidx_n10	2	fasta_indexed	stdout	faidx -n 10 {in} {region}
+faidx_rc	2	fasta_indexed	stdout	faidx -i {in} {region}
+faidx_fai_idx	2	fasta	out_bytes	faidx --fai-idx {out} {in}

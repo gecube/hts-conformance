@@ -45,23 +45,30 @@ def load_manifest():
     with open(os.path.join(ROOT, "corpus/data/manifest.tsv")) as f:
         next(f)
         for line in f:
-            name, path, kind, indexed = line.rstrip("\n").split("\t")
-            rows.append(dict(name=name, path=path, kind=kind, indexed=indexed == "1"))
+            name, path, kind, indexed, *rest = line.rstrip("\n").split("\t")
+            rows.append(dict(name=name, path=path, kind=kind, indexed=indexed == "1", path2=(rest or [""])[0]))
     return rows
 
 
 def inputs_for(case, manifest):
     sel = case["inputs"]
+    bams = ("up", "sorted", "synth")
     if sel == "all":
-        return [m for m in manifest if m["kind"] != "bad"]
+        return [m for m in manifest if m["kind"] in bams]
     if sel == "every":
-        return manifest
+        return [m for m in manifest if m["kind"] in bams + ("bad",)]
     if sel == "bad":
         return [m for m in manifest if m["kind"] == "bad"]
     if sel == "indexed":
-        return [m for m in manifest if m["indexed"]]
+        return [m for m in manifest if m["kind"] in bams and m["indexed"]]
     if sel == "synth":
         return [m for m in manifest if m["kind"] == "synth"]
+    if sel == "lanes":
+        return [m for m in manifest if m["kind"] == "lanes"]
+    if sel == "fasta":
+        return [m for m in manifest if m["kind"] == "fasta"]
+    if sel == "fasta_indexed":
+        return [m for m in manifest if m["kind"] == "fasta" and m["indexed"]]
     raise SystemExit(f"unknown input set {sel}")
 
 
@@ -92,6 +99,22 @@ def regions_for(path):
     return regs
 
 
+def fasta_regions(path):
+    """Regions from the oracle's .fai: a whole sequence, a range, an open end, past the end, a reversed range, a missing name."""
+    rows = [l.split("\t") for l in open(path + ".fai").read().splitlines() if l]
+    regs = []
+    if rows:
+        n, ln = rows[0][0], int(rows[0][1])
+        q = f"{{{n}}}" if ":" in n else n
+        regs += [("whole", q), ("range", f"{q}:2-{max(2, min(ln, 75))}"), ("open", f"{q}:{max(1, ln // 2)}"),
+                 ("past", f"{q}:{ln + 10}-{ln + 20}"), ("reversed", f"{q}:20-10")]
+        n2, ln2 = rows[-1][0], int(rows[-1][1])
+        q2 = f"{{{n2}}}" if ":" in n2 else n2
+        regs.append(("last", f"{q2}:{max(1, ln2 // 3)}-{max(1, 2 * ln2 // 3)}"))
+    regs.append(("missing", "no_such_seq_xyz"))
+    return regs
+
+
 def expand(case, manifest, file_re):
     """(instance id, input row, argv template list, stdin path)."""
     out = []
@@ -101,10 +124,11 @@ def expand(case, manifest, file_re):
             continue
         args = case["args"]
         if "{region}" in args:
-            for rid, reg in regions_for(m["path"]):
+            for rid, reg in (fasta_regions(m["path"]) if m["kind"] == "fasta" else regions_for(m["path"])):
                 out.append((f"{key}#{rid}", m, args.replace("{region}", shlex.quote(reg))))
         elif "{regions2}" in args:
-            regs = [r for _, r in regions_for(m["path"]) if r not in ("*", "no_such_contig_xyz")]
+            src = fasta_regions(m["path"]) if m["kind"] == "fasta" else regions_for(m["path"])
+            regs = [r for rid, r in src if rid not in ("unmapped", "missing", "past", "reversed")]
             if len(regs) >= 2:
                 out.append((f"{key}#2", m, args.replace("{regions2}", shlex.quote(regs[0]) + " " + shlex.quote(regs[1]))))
         else:
@@ -112,27 +136,101 @@ def expand(case, manifest, file_re):
     return out
 
 
-def run(binary, args, inp, work, timeout):
-    """Runs one command in `work`; returns dict(code, stdout, stderr, out_path, secs)."""
+def run(binary, args, m, work, timeout, shared, copy):
+    """Runs one command in `work`; stdout goes to work/stdout (big outputs stay out of memory).
+    `shared` holds files every implementation gets at the same path ({hdr}, {names}); `copy` gives the command a clone
+    of its input (APFS, no extra space) when it writes beside or into it."""
+    inp = m["path"]
     stdin_path = None
     if " <{in}" in args:
         args = args.replace(" <{in}", "")
         stdin_path = inp
     in_path = inp
-    if "copy_bai" in work:  # the command writes beside its input: give it a clone (APFS, no extra space)
+    if copy:
         in_path = os.path.join(work, os.path.basename(inp))
         subprocess.run(["cp", "-c", inp, in_path], check=True)
     out_path = os.path.join(work, "out.bin")
-    argv = [binary] + [a.replace("{in}", in_path).replace("{out}", out_path) for a in shlex.split(args)]
+    stdout_path = os.path.join(work, "stdout")
+    subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
+            "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", "")}
+    argv = [binary]
+    for a in shlex.split(args):
+        for k, v in subs.items():
+            a = a.replace(k, v)
+        argv.append(a)
     t = time.monotonic()
     try:
-        with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin:
-            p = subprocess.run(argv, stdin=stdin, capture_output=True, timeout=timeout, cwd=work)
-        code, so, se = p.returncode, p.stdout, p.stderr
+        with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin, open(stdout_path, "wb") as so:
+            # argv[0] is "samtools" for every implementation: samtools writes argv[0] into @PG CL.
+            p = subprocess.run(["samtools"] + argv[1:], executable=argv[0], stdin=stdin, stdout=so,
+                               stderr=subprocess.PIPE, timeout=timeout, cwd=work)
+        code, se = p.returncode, p.stderr
     except subprocess.TimeoutExpired as e:
-        code, so, se = "timeout", e.stdout or b"", e.stderr or b""
+        code, se = "timeout", e.stderr or b""
     secs = time.monotonic() - t
-    return dict(code=code, stdout=so, stderr=se, out=out_path, in_path=in_path, argv=argv, secs=secs)
+    return dict(code=code, stdout=stdout_path, stderr=se, out=out_path, in_path=in_path, argv=argv, secs=secs)
+
+
+def first_difference(fa, fb, chunk=1 << 20):
+    """Byte offset where two readable streams first differ, or None when they are equal."""
+    pos = 0
+    while True:
+        a, b = fa.read(chunk), fb.read(chunk)
+        if a != b:
+            n = next((i for i in range(min(len(a), len(b))) if a[i] != b[i]), min(len(a), len(b)))
+            return pos + n
+        if not a:
+            return None
+        pos += len(a)
+
+
+def window(path_or_bytes, off, span=3000):
+    data = path_or_bytes
+    if isinstance(path_or_bytes, str):
+        with open(path_or_bytes, "rb") as f:
+            f.seek(max(0, off - span))
+            data = f.read(2 * span)
+        off = min(off, span)
+    lo = data.rfind(b"\n", 0, max(0, off - 1500)) + 1
+    return data[lo:off + 1500]
+
+
+def files_diff(pa, pb):
+    """None when two files are equal, else a short diff around the first difference."""
+    if not os.path.exists(pb):
+        return "the port wrote no file\n"
+    with open(pa, "rb") as fa, open(pb, "rb") as fb:
+        off = first_difference(fa, fb)
+    if off is None:
+        return None
+    wa, wb = window(pa, off), window(pb, off)
+    if b"\0" in wa or b"\0" in wb:  # binary (an index): show bytes
+        with open(pa, "rb") as fa, open(pb, "rb") as fb:
+            return bytes_diff(fa.read(), fb.read())
+    return f"first difference at byte {off}\n" + text_diff(wa, wb)
+
+
+def decoded_diff(pa, pb):
+    """None when the oracle decodes both BAMs (view -h --no-PG) to the same text, else a diff; streams, never loads."""
+    ca = subprocess.Popen([ORACLE, "view", "-h", "--no-PG", pa], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cb = subprocess.Popen([ORACLE, "view", "-h", "--no-PG", pb], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        off = first_difference(ca.stdout, cb.stdout)
+        if off is None:
+            cb.wait()
+            if cb.returncode != 0:
+                return f"the oracle cannot read the port's BAM: {cb.stderr.read()[-1000:].decode('latin-1')}"
+            if subprocess.run([ORACLE, "quickcheck", "-u", pb], capture_output=True).returncode != 0:
+                return "the oracle's quickcheck fails on the port's BAM (EOF block?)\n"
+            return None
+    finally:
+        for c in (ca, cb):
+            c.kill()
+            c.wait()
+    # Decode again up to a little past the difference, for the diff.
+    take = lambda path: subprocess.run(f"{shlex.quote(ORACLE)} view -h --no-PG {shlex.quote(path)} 2>&1 | head -c {off + 3000}",
+                                       shell=True, capture_output=True).stdout
+    return f"decoded text differs at byte {off}\n" + text_diff(window(take(pa), off), window(take(pb), off))
 
 
 def decode(path):
@@ -167,43 +265,55 @@ def compare(case, o, p):
     if o["code"] != 0:
         return None  # both failed alike; nothing more to compare
     if mode == "stdout":
-        return None if o["stdout"] == p["stdout"] else text_diff(o["stdout"], p["stdout"])
-    if mode in ("out_bam", "stdout_bam"):
-        paths = []
-        for r, tag in ((o, "o"), (p, "p")):
-            if mode == "stdout_bam":
-                path = r["out"] + ".stdout.bam"
-                with open(path, "wb") as f:
-                    f.write(r["stdout"])
-            else:
-                path = r["out"]
-            paths.append(path)
-        (oc, ot, _), (pc, pt, pe) = decode(paths[0]), decode(paths[1])
-        if pc != 0:
-            return f"the oracle cannot read the port's BAM: {pe[-1000:].decode('latin-1')}"
-        qc = subprocess.run([ORACLE, "quickcheck", "-u", paths[1]], capture_output=True).returncode
-        if qc != 0:
-            return "the oracle's quickcheck fails on the port's BAM (EOF block?)\n"
-        return None if ot == pt else text_diff(ot, pt)
+        return files_diff(o["stdout"], p["stdout"])
+    if mode == "out_bam":
+        return decoded_diff(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
+    if mode == "stdout_bam":
+        return decoded_diff(o["stdout"], p["stdout"])
     if mode == "out_bytes":
-        a, b = open(o["out"], "rb").read(), (open(p["out"], "rb").read() if os.path.exists(p["out"]) else b"")
-        return None if a == b else bytes_diff(a, b)
+        return files_diff(o["out"], p["out"])
     if mode == "copy_bai":
-        oa, pb = o["in_path"] + ".bai", p["in_path"] + ".bai"
-        a, b = open(oa, "rb").read(), (open(pb, "rb").read() if os.path.exists(pb) else b"")
-        return None if a == b else bytes_diff(a, b)
+        return files_diff(o["in_path"] + ".bai", p["in_path"] + ".bai")
+    if mode == "copy_fai":  # .fai (and .gzi for BGZF FASTA) written beside the clone must be byte-identical
+        for ext in (".fai", ".gzi"):
+            oa, pb = o["in_path"] + ext, p["in_path"] + ext
+            if os.path.exists(oa) or os.path.exists(pb):
+                why = files_diff(oa, pb) if os.path.exists(oa) else "the port wrote a file the oracle did not\n"
+                if why:
+                    return ext + ": " + why
+        return files_diff(o["stdout"], p["stdout"])
+    if mode == "copy_bam":  # the command rewrote its (cloned) input in place: compare it decoded
+        return decoded_diff(o["in_path"], p["in_path"])
     raise SystemExit(f"unknown compare mode {mode}")
+
+
+def make_shared(args, m, tmp):
+    """Inputs derived from the input by the oracle, at one path for every implementation (so @PG CL lines agree)."""
+    shared = {}
+    if "{hdr}" in args:  # the input's header with one more @CO line
+        h = subprocess.run([ORACLE, "view", "-H", "--no-PG", m["path"]], capture_output=True).stdout
+        shared["hdr"] = os.path.join(tmp, "new_header.sam")
+        with open(shared["hdr"], "wb") as f:
+            f.write(h + b"@CO\treheadered by the hts-ports harness\n")
+    if "{names}" in args:  # every 5th read name, and one that is in no file
+        names = subprocess.run([ORACLE, "view", m["path"]], capture_output=True).stdout.split(b"\n")
+        picked = list(dict.fromkeys(l.split(b"\t", 1)[0] for l in names if l))[::5]
+        shared["names"] = os.path.join(tmp, "names.txt")
+        with open(shared["names"], "wb") as f:
+            f.write(b"".join(n + b"\n" for n in picked) + b"no_such_read_name\n")
+    return shared
 
 
 def one(case, inst, impls, timeout):
     iid, m, args = inst
     results = {}
     with tempfile.TemporaryDirectory(prefix="hp-") as tmp:
+        shared = make_shared(args, m, tmp)
         runs = {}
         for name, binary in [("c", ORACLE)] + [(k, IMPLS[k]) for k in impls]:
-            work = os.path.join(tmp, name + ("-copy_bai" if case["compare"] == "copy_bai" else ""))
+            work = os.path.join(tmp, name)
             os.makedirs(work)
-            runs[name] = run(binary, args, m["path"], work, timeout)
+            runs[name] = run(binary, args, m, work, timeout, shared, case["compare"].startswith("copy_"))
         for k in impls:
             why = compare(case, runs["c"], runs[k])
             results[k] = dict(ok=why is None, why=why, secs=runs[k]["secs"], argv=runs[k]["argv"],
@@ -249,8 +359,21 @@ def main():
     tally = {}
     times = {}
     started = time.monotonic()
-    with cf.ThreadPoolExecutor(1 if a.bench else a.jobs) as ex:
-        for cid, iid, res in ex.map(lambda w: one(w[0], w[1], impls, a.timeout), work):
+    big = lambda w: os.path.getsize(w[1][1]["path"]) > 50e6
+    def guarded(w):
+        free = shutil.disk_usage(tempfile.gettempdir()).free
+        if free < 2 * 2**30:
+            raise SystemExit(f"stopping: {free / 2**30:.1f} GiB free on the temp disk")
+        return one(w[0], w[1], impls, a.timeout)
+    def results():
+        # Small inputs side by side; inputs over 50 MB one at a time (each run holds its outputs on disk).
+        with cf.ThreadPoolExecutor(1 if a.bench else a.jobs) as ex:
+            yield from ex.map(guarded, [w for w in work if not big(w)])
+        for w in work:
+            if big(w):
+                yield guarded(w)
+    if True:
+        for cid, iid, res in results():
             for k in impls:
                 t = tally.setdefault(cid, {}).setdefault(k, [0, 0])
                 t[1] += 1
