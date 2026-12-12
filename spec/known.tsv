@@ -1,0 +1,10 @@
+# case	input	why (KNOWN_DISCREPANCIES.md row): a mismatch here is counted as known, not as a failure
+fastq_index_files	md/md_binned	row 16: BC is the last tag; samtools 1.25 reads the second index from heap bytes past the record (samtools#2447)
+fastq_index_files	md/md_namesorted	row 16 (samtools#2447)
+fastq_index_files	md/md_small	row 16 (samtools#2447)
+fastq_index_files	md/md_up__18_primary_duplicate_count	row 16 (samtools#2447)
+fastq_index_files	pe/pe_binned	row 16 (samtools#2447)
+fastq_index_files	pe/pe_namesorted	row 16 (samtools#2447)
+fastq_index_files	pe/pe_small	row 16 (samtools#2447)
+fastq_index_files	sorted/samtools-1.25__test__markdup__18_primary_duplicate_count	row 16 (samtools#2447)
+fastq_index_files	up/samtools-1.25__test__markdup__18_primary_duplicate_count	row 16 (samtools#2447)

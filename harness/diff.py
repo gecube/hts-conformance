@@ -47,6 +47,21 @@ def load_spec():
     return cases
 
 
+def load_known():
+    """spec/known.tsv: (case, input) pairs where the oracle's own output is not a reference (KNOWN_DISCREPANCIES.md).
+    A mismatch there is counted as known, not as a failure; a match is counted as a pass."""
+    known = {}
+    path = os.path.join(ROOT, "spec/known.tsv")
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                if line.startswith("#") or not line.strip():
+                    continue
+                cid, iid, why = line.rstrip("\n").split("\t", 2)
+                known[(cid, iid)] = why
+    return known
+
+
 def load_manifest():
     rows = []
     with open(os.path.join(ROOT, "corpus/data/manifest.tsv")) as f:
@@ -382,8 +397,10 @@ def dir_diff(o, p):
     names, and each the same: BAM decoded, gzip/BGZF text decompressed (container kind must match), else bytes."""
     skip = {"stdout", os.path.basename(o["in_path"]), os.path.basename(o["in_path"]) + ".fai",
             os.path.basename(o["in_path"]) + ".gzi"}
-    lo = sorted(f for f in os.listdir(o["work"]) if f not in skip)
-    lp = sorted(f for f in os.listdir(p["work"]) if f not in skip)
+    # Names ending in "~" are the harness's own scratch (decompressed copies, reference indexes), written next to the
+    # outputs while comparing; with two ports in one run the oracle's directory already holds the first port's.
+    lo = sorted(f for f in os.listdir(o["work"]) if f not in skip and not f.endswith("~"))
+    lp = sorted(f for f in os.listdir(p["work"]) if f not in skip and not f.endswith("~"))
     if lo != lp:
         return f"files differ: oracle {lo} port {lp}\n"
     for name in lo:
@@ -490,6 +507,7 @@ def main():
         raise SystemExit("no port binaries built yet")
     for k in impls:  # only this run's ports: an rs run and a go run may go side by side
         shutil.rmtree(os.path.join(OUT, "failures", k), ignore_errors=True)
+    known = load_known()
     tally = {}
     times = {}
     started = time.monotonic()
@@ -509,13 +527,15 @@ def main():
     if True:
         for cid, iid, res in results():
             for k in impls:
-                t = tally.setdefault(cid, {}).setdefault(k, [0, 0])
+                t = tally.setdefault(cid, {}).setdefault(k, [0, 0, 0])
                 t[1] += 1
                 times.setdefault(cid, {}).setdefault(k, []).append(res[k]["secs"])
                 if res[k]["ok"]:
                     t[0] += 1
                 else:
-                    d = os.path.join(OUT, "failures", k, cid)
+                    if (cid, iid) in known:
+                        t[2] += 1
+                    d = os.path.join(OUT, "failures", k, cid + ("-known" if (cid, iid) in known else ""))
                     os.makedirs(d, exist_ok=True)
                     with open(os.path.join(d, re.sub(r"[^\w.#-]", "_", iid) + ".txt"), "w") as f:
                         f.write("$ " + " ".join(shlex.quote(x) for x in res[k]["argv"]) + "\n" + res[k]["why"])
@@ -525,20 +545,21 @@ def main():
     for cid in [c["id"] for c in cases if c["id"] in tally]:
         cells = []
         for k in impls:
-            ok, n = tally[cid][k]
-            cells.append(f"{ok:>5}/{n:<5}{'  ' if ok == n else ' x'}")
+            ok, n, kn = tally[cid][k]
+            cells.append(f"{ok:>5}/{n:<5}{'  ' if ok + kn == n else ' x'}" + (f" ({kn} known)" if kn else ""))
         extra = ""
         if a.bench:
             med = lambda xs: sorted(xs)[len(xs) // 2]
             c0 = med(times[cid]["c"])
             extra = f"   C {c0:.2f}s " + " ".join(f"{k} {med(times[cid][k]) / c0:.2f}x" for k in impls)
         print(f"{cid:<{w}}  " + "  ".join(cells) + extra)
-    totals = {k: [sum(tally[c][k][0] for c in tally), sum(tally[c][k][1] for c in tally)] for k in impls}
-    print("total  " + "  ".join(f"{k}: {ok}/{n}" for k, (ok, n) in totals.items()) + f"   ({time.monotonic() - started:.0f}s)")
+    totals = {k: [sum(tally[c][k][i] for c in tally) for i in range(3)] for k in impls}
+    print("total  " + "  ".join(f"{k}: {ok}/{n}" + (f" ({kn} known)" if kn else "") for k, (ok, n, kn) in totals.items())
+          + f"   ({time.monotonic() - started:.0f}s)")
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, f"summary-{'-'.join(impls)}.json"), "w") as f:
         json.dump(dict(tally=tally, totals=totals), f, indent=1)
-    sys.exit(0 if all(ok == n for ok, n in totals.values()) else 1)
+    sys.exit(0 if all(ok + kn == n for ok, n, kn in totals.values()) else 1)
 
 
 if __name__ == "__main__":
