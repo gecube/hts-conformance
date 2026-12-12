@@ -4,7 +4,7 @@
   checked against samtools/htslib develop.
 - Verdict: **bug** (a hang where the same tool without `-@`, and `view -c -@ 2`, exit 1).
 - Found by: the Go port agent's damaged-file tests; reproduced by the lead.
-- Upstream: nothing found (`search/issues?q=repo:samtools/samtools+flagstat+hang`, `+deadlock`,
+- Upstream: filed as https://github.com/samtools/htslib/issues/2234 (12 Dec 2026, from gecube; text in upstream/htslib-mt-header-hang.md). Before that nothing found (`search/issues?q=repo:samtools/samtools+flagstat+hang`, `+deadlock`,
   `+threads+truncated`; htslib `truncated+header+hang+threads`).
 
 ## Minimal input
