@@ -48,7 +48,7 @@ reference platform. samtools prints float tags with libc's `%g`, and macOS libc 
 ## CI
 
 `.github/workflows/conformance.yml` runs the oracle against itself and then both ports' main against the oracle, on
-macOS (arm64, required) and on Linux (x86-64, reported but allowed to fail). Pushes skip the 1M-read BAM and its lanes;
+macOS (arm64) and on Linux (x86-64), each against an oracle built there. Pushes skip the 1M-read BAM and its lanes;
 the weekly run and a manual run (`full`) include them. The oracle and the corpus are cached, keyed on the scripts that
 make them.
 
@@ -57,7 +57,8 @@ pins.
 
 ## Status
 
-Slices 1 and 2 pass in full in both ports: 43,736 comparisons over 788 corpus files.
+Slices 1 and 2 pass in full in both ports: 43,736 comparisons over 972 corpus files (BAM and FASTA), on macOS and on
+Linux (CI, 12 December 2026).
 
 - Slice 1: `view`, `index`, `idxstats`, `flagstat`, `quickcheck`.
 - Slice 2: `sort`, `merge`, `cat`, `reheader`, `faidx`, and `view -N`/`-e`/`@PG`.

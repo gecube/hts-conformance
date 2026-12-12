@@ -1,7 +1,7 @@
 name: Conformance
 
-# The oracle against itself, then both ports' main against the oracle. On macOS (the reference platform) a failure
-# fails the run; on Linux, where samtools prints some values through glibc instead, it is reported but allowed.
+# The oracle against itself, then both ports' main against the oracle, on macOS (the reference platform) and on
+# Linux, each against an oracle built there (samtools prints some values through glibc on Linux).
 # The 1M-read BAM and its lanes run weekly and on demand (full), not on every push.
 
 on:
@@ -30,13 +30,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            allowed-to-fail: false
-          - os: ubuntu-latest
-            allowed-to-fail: true
+        os: [macos-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ matrix.allowed-to-fail }}
     timeout-minutes: 240
     defaults:
       run:
