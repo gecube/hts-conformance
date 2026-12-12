@@ -1,0 +1,40 @@
+diff --git a/Sources/GenACGTKit/PipelineEngine.swift b/Sources/GenACGTKit/PipelineEngine.swift
+index 43aaf6a..879130b 100644
+--- a/Sources/GenACGTKit/PipelineEngine.swift
++++ b/Sources/GenACGTKit/PipelineEngine.swift
+@@ -539,6 +539,10 @@ public actor PipelineRunner {
+         }
+     }
+ 
++    private func processEnded(_ pid: Int32) {
++        running[pid] = nil
++    }
++
+     private func cancelRunningAfterFailure() {
+         for pid in running.keys { kill(pid, SIGCONT); kill(pid, SIGTERM) }
+     }
+@@ -604,6 +608,9 @@ public actor PipelineRunner {
+                 }
+                 return (index, stream)
+             }
++            // A piece that runChains queued just before another piece failed gets here after the group was cancelled:
++            // started now, its tools would never be stopped or waited for.
++            if Task.isCancelled { throw PipelineError.cancelled }
+             for (index, process) in processes.enumerated() {
+                 do {
+                     try process.run()
+@@ -618,8 +625,13 @@ public actor PipelineRunner {
+                 if isPaused { kill(process.processIdentifier, SIGSTOP) }
+             }
+             for (index, stream) in exits {
++                let pid = processes[index].processIdentifier
+                 group.addTask {
+-                    for await (status, reason) in stream { return (index, status, reason) }
++                    for await (status, reason) in stream {
++                        // The process is reaped: its PID may be reused, so pause and cancel must not signal it any more.
++                        await self.processEnded(pid)
++                        return (index, status, reason)
++                    }
+                     return (index, -1, .uncaughtSignal)
+                 }
+             }
