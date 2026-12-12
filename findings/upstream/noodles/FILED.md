@@ -10,3 +10,6 @@
 - 07-sam-lazy-empty-b-array.md: https://github.com/zaeleus/noodles/issues/534
 - 08-fastq-wrapped-records.md: https://github.com/zaeleus/noodles/issues/535
 - 09-bam-index-sort-order.md: https://github.com/zaeleus/noodles/issues/536
+
+Not filed (draft, slice 3): 10-fastq-quality-length.md (findings/noodles-fastq-quality-length.md; checked with the
+noodles 0.121 probe on the minimal input).
