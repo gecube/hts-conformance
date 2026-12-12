@@ -22,7 +22,7 @@ $ gzip -t biogo-bgzf-isize-mismatch.bam              # gzip: invalid compressed 
 ```
 
 On a larger file (the corpus's `synth/small.bam` with one ISIZE flipped in its third block) `samtools view`, `view -c`,
-`flagstat`, `idxstats` and `index` succeed; the port stops at that block with exit 1, having printed only the
+`flagstat`, `idxstats` and `index` succeed; a port reading through biogo stops at that block with exit 1, having printed only the
 records before it.
 
 ## How real data gets there
@@ -32,5 +32,7 @@ files pass `samtools quickcheck` and every `samtools` command.
 
 ## Workaround in the port
 
-None: the port reads BGZF through biogo and reports the error (exit 1), where samtools exits 0. Matching htslib would
-need a BGZF block decoder that skips the ISIZE check, i.e. not `compress/gzip`.
+The Go port now reads BGZF with its own decoder (go/internal/hts/bgzf.go, over klauspost/compress/flate; see
+`biogo-bgzf-compress-gzip-throughput.md`), which checks the CRC32 but not ISIZE, as htslib does: on the damaged
+`small.bam` above `view`, `view -c`, `flagstat`, `idxstats`, `index` and `quickcheck` match samtools (exit 0, same
+output). Marked `// findings/biogo-bgzf-isize-mismatch.md` in go/internal/hts/input.go.

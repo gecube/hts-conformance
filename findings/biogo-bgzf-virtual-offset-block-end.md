@@ -23,7 +23,8 @@ htslib's `bgzf_read` moves `block_address` to the next block as soon as a block 
 
 ## Workaround in the port
 
-`Input.Tell` (go/internal/hts/input.go) takes `LastChunk().End`; when `BlockLen() == 0` it reads the BSIZE field of
-the current block from the file (`ReadAt` at `base+16`) and returns `(base+BSIZE+1)<<16`. Seeks and reads still go
-through biogo's reader. The port does not take the block size from `Reader.Header.Extra`: after `Seek` on a
-concurrent reader `Header` can still describe the previous block (`biogo-bgzf-seek-stale-header.md`).
+The port first took biogo's `LastChunk().End` and, when `BlockLen() == 0`, read the BSIZE of the current block from
+the file to return `(base+BSIZE+1)<<16` (not from `Reader.Header.Extra`, which can be stale after `Seek`:
+`biogo-bgzf-seek-stale-header.md`). It now uses its own BGZF reader (go/internal/hts/bgzf.go,
+`biogo-bgzf-compress-gzip-throughput.md`), whose `Tell` is htslib's `bgzf_tell`: `(next block, 0)` at a block end.
+Marked `// findings/biogo-bgzf-virtual-offset-block-end.md`.

@@ -33,5 +33,6 @@ region queries, whose first chunk usually starts in the block after the header).
 
 ## Workaround in the port
 
-The port never reads `Header`; to normalise virtual offsets it reads the BSIZE of the current block from the file
-itself (`Input.nextBlock`, go/internal/hts/input.go; see `biogo-bgzf-virtual-offset-block-end.md`).
+The port first avoided `Header` and read the BSIZE of the current block from the file. It now uses its own BGZF
+reader (go/internal/hts/bgzf.go; `biogo-bgzf-compress-gzip-throughput.md`), which keeps each block's base and
+compressed size itself, so the issue does not arise.
