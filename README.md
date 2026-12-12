@@ -13,6 +13,7 @@ tools' interface by a differential harness. The ports are also a way to find bug
 | `go/` | Go port (binary `go/bin/samtools`). |
 | `probes/` | Small readers over noodles and biogo/hts, to map what each library reads correctly. |
 | `findings/` | One file per divergence of noodles or biogo/hts from htslib: minimal input, expected, actual, verdict. |
+| `KNOWN_DISCREPANCIES.md` | The divergences we did not file upstream (spec-allowed, already known, or the platform), and how the ports handle each. |
 
 ```sh
 oracle/build.sh && corpus/gen.sh
