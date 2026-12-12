@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -165,16 +166,24 @@ def run(binary, args, m, work, timeout, shared, copy):
             a = a.replace(k, v)
         argv.append(a)
     t = time.monotonic()
-    try:
-        with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin, open(stdout_path, "wb") as so:
-            # argv[0] is "samtools" for every implementation: samtools writes argv[0] into @PG CL.
-            p = subprocess.run(["samtools"] + argv[1:], executable=argv[0], stdin=stdin, stdout=so,
-                               stderr=subprocess.PIPE, timeout=timeout, cwd=work)
-        code, se = p.returncode, p.stderr
-    except subprocess.TimeoutExpired as e:
-        code, se = "timeout", e.stderr or b""
+    with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin, open(stdout_path, "wb") as so:
+        # argv[0] is "samtools" for every implementation: samtools writes argv[0] into @PG CL.
+        p = subprocess.Popen(["samtools"] + argv[1:], executable=argv[0], stdin=stdin, stdout=so,
+                             stderr=subprocess.PIPE, cwd=work)
+        err = []
+        reader = threading.Thread(target=lambda: err.append(p.stderr.read()))
+        reader.start()
+        killed = []
+        timer = threading.Timer(timeout, lambda: (killed.append(1), p.kill()))
+        timer.start()
+        _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS (bytes on macOS)
+        timer.cancel()
+        reader.join()
+        p.returncode = os.waitstatus_to_exitcode(status)
+    code = "timeout" if killed else p.returncode
     secs = time.monotonic() - t
-    return dict(code=code, stdout=stdout_path, stderr=se, out=out_path, in_path=in_path, argv=argv, secs=secs)
+    return dict(code=code, stdout=stdout_path, stderr=err[0] if err else b"", out=out_path, in_path=in_path, argv=argv,
+                secs=secs, rss=usage.ru_maxrss)
 
 
 def first_difference(fa, fb, chunk=1 << 20):
@@ -273,6 +282,11 @@ def compare(case, o, p):
     if mode == "stdout":
         return files_diff(o["stdout"], p["stdout"])
     if mode == "out_bam":
+        return decoded_diff(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
+    if mode == "out_bam_rss":  # as out_bam, and the port keeps to the memory the command asks for, as samtools does
+        limit = 2 * o["rss"] + 64 * 2**20
+        if p["rss"] > limit:
+            return f"peak RSS oracle={o['rss'] / 2**20:.0f} MiB port={p['rss'] / 2**20:.0f} MiB (limit {limit / 2**20:.0f} MiB)\n"
         return decoded_diff(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
     if mode == "stdout_bam":
         return decoded_diff(o["stdout"], p["stdout"])

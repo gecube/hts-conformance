@@ -10,6 +10,7 @@
 #            copy_bai    {in} is a private copy; {in}.bai it writes must be byte-identical
 #            copy_fai    {in} is a private copy; {in}.fai (and .gzi) it writes must be byte-identical, stdout equal
 #            copy_bam    {in} is a private copy the command rewrites in place; decoded, it must equal
+#            out_bam_rss as out_bam, and the port's peak RSS at most 2x the oracle's + 64 MiB (memory options are kept)
 #   args:    {in} input, {out} output path, {region} each region the harness derives, {regions2} two overlapping
 #            regions; "<{in}" feeds the file on stdin; {in2} the second lane; {tmp} a temp-file prefix (sort -T);
 #            {hdr} the input's header plus one @CO line; {names} a read-name list (every 5th name and one missing)
@@ -61,6 +62,9 @@ sort_l1_stdin	2	all	out_bam	sort -l 1 --no-PG -o {out} - <{in}
 sort_u_stdout	2	all	stdout_bam	sort -u --no-PG {in}
 sort_pg	2	synth	stdout_bam	sort {in}
 sort_tmpfiles	2	synth	out_bam	sort -m 1M -T {tmp} --no-PG -o {out} {in}
+sort_mem_bounded	2	synth	out_bam_rss	sort -m 50M -T {tmp} --no-PG -o {out} {in}
+sort_name_mem_bounded	2	synth	out_bam_rss	sort -n -m 50M -T {tmp} --no-PG -o {out} {in}
+sort_threads_mem_bounded	2	synth	out_bam_rss	sort -@ 4 -m 50M -T {tmp} --no-PG -o {out} {in}
 merge_lanes	2	lanes	out_bam	merge --no-PG -o {out} {in} {in2}
 merge_lanes_cp	2	lanes	out_bam	merge -c -p --no-PG -o {out} {in} {in2}
 merge_lanes_u	2	lanes	stdout_bam	merge -u --no-PG -o - {in} {in2}
