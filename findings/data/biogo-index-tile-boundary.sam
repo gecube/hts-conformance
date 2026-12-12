@@ -1,0 +1,4 @@
+@HD	VN:1.6	SO:coordinate
+@SQ	SN:chr1	LN:100000
+r1	0	chr1	100	60	10M	*	0	0	AAAAAAAAAA	*
+r2	0	chr1	16380	60	10M	*	0	0	CCCCCCCCCC	*

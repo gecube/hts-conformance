@@ -1,0 +1,3 @@
+@HD	VN:1.6	SO:coordinate
+@SQ	SN:c1	LN:1000
+r1	0	c1	100	60	4M	*	0	0	ACGT	IIII	Xf:f:9.9e-19	Xg:f:5312405	Xh:f:1e+20	Xb:B:f,0.1,1e-05,1234565,-0,5312405	Xd:f:0.0001

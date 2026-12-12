@@ -1,0 +1,6 @@
+##fileformat=VCFv4.2
+##contig=<ID=1,length=100>
+##INFO=<ID=EXP,Number=1,Type=String,Description="Expected consequence">
+##INFO=<ID=LST,Number=.,Type=String,Description="A list">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+1	10	.	G	T	.	.	EXP=missense|A,synonymous|B;LST=x,y

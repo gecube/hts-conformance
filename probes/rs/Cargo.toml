@@ -1,0 +1,15 @@
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "probe"
+path = "src/main.rs"
+
+[dependencies]
+noodles = { version = "0.121.0", features = ["bam", "bcf", "bgzf", "core", "cram", "csi", "fasta", "fastq", "sam", "tabix", "vcf"] }
+
+[profile.release]
+debug = false

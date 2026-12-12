@@ -1,0 +1,5 @@
+@SQ	SN:a	LN:20
+@SQ	SN:b	LN:20
+r1	0	a	1	0	4M	*	0	0	ACGT	IIII
+r2	0	b	1	0	4M	*	0	0	ACGT	IIII
+r3	0	a	2	0	4M	*	0	0	CGTA	IIII

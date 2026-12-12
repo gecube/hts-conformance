@@ -1,0 +1,54 @@
+package main
+
+import (
+	"encoding/binary"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/biogo/hts/bgzf"
+)
+
+func bsize(extra []byte) int { // BC subfield
+	for i := 0; i+6 <= len(extra); {
+		sl := int(binary.LittleEndian.Uint16(extra[i+2:]))
+		if extra[i] == 'B' && extra[i+1] == 'C' {
+			return int(binary.LittleEndian.Uint16(extra[i+4:])) + 1
+		}
+		i += 4 + sl
+	}
+	return -1
+}
+
+func main() {
+	path := os.Args[1]
+	raw, _ := os.ReadFile(path)
+	b1 := int64(binary.LittleEndian.Uint16(raw[16:])) + 1 // base of block 1
+	want := int(binary.LittleEndian.Uint16(raw[b1+16:])) + 1
+	stale, total := 0, 0
+	rd := 4
+	if len(os.Args) > 2 { rd = 1 }
+	for t := 0; t < 200; t++ {
+		f, _ := os.Open(path)
+		bg, err := bgzf.NewReader(f, rd)
+		if err != nil {
+			panic(err)
+		}
+		buf := make([]byte, b1) // not needed; read a little of block 0
+		io.ReadFull(bg, buf[:4])
+		time.Sleep(2 * time.Millisecond) // let read-ahead fill
+		if err := bg.Seek(bgzf.Offset{File: b1}); err != nil {
+			panic(err)
+		}
+		got := bsize(bg.Header.Extra)
+		total++
+		if t == 0 { fmt.Println("got", got, "extra", bg.Header.Extra) }
+		if got != want {
+			stale++
+		}
+		bg.Close()
+		f.Close()
+	}
+	fmt.Printf("block1 BSIZE=%d; after Seek(block1) Header described another block in %d of %d runs\n", want, stale, total)
+}

@@ -1,0 +1,5 @@
+@HD	VN:1.6
+@SQ	SN:a	LN:10	UR:https://example.org/ref.fa.gz
+@SQ	SN:b	LN:10	UR:ref.fa
+@SQ	SN:c	LN:10	UR:/data/ref.fa
+@CO	sample	A1	lane 2

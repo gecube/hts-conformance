@@ -1,0 +1,6 @@
+##fileformat=VCFv4.1
+##contig=<ID=1,length=100>
+##INFO=<ID=1000g2015aug_all,Number=1,Type=Float,Description="ANNOVAR 1000 Genomes AF">
+##INFO=<ID=GERP++_RS,Number=1,Type=Float,Description="ANNOVAR GERP++">
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO
+1	10	.	G	T	.	.	1000g2015aug_all=0.05;GERP++_RS=3.66

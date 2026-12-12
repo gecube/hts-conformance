@@ -4,7 +4,7 @@ each port, and compares them as the spec says.
 Usage: python3 -I harness/diff.py [--impl rs,go] [--case REGEX] [--file REGEX] [--slice N] [--jobs N] [--timeout S]
                                   [--max-files N] [--list] [--bench]
 Ports are found at target/release/samtools (rs) and go/bin/samtools (go), or SAMTOOLS_RS / SAMTOOLS_GO.
-Failures go to harness/out/<impl>/<case>/<input>.txt (command, exit codes, a diff); a summary to harness/out/summary.json.
+Failures go to harness/out/failures/<impl>/<case>/<kind>_<input>.txt (command, exit codes, a diff); a summary to harness/out/summary-<impls>.json.
 """
 import argparse
 import concurrent.futures as cf
@@ -96,18 +96,19 @@ def expand(case, manifest, file_re):
     """(instance id, input row, argv template list, stdin path)."""
     out = []
     for m in inputs_for(case, manifest):
-        if file_re and not re.search(file_re, m["name"]):
+        key = f"{m['kind']}/{m['name']}"  # up/ and sorted/ share names
+        if file_re and not re.search(file_re, key):
             continue
         args = case["args"]
         if "{region}" in args:
             for rid, reg in regions_for(m["path"]):
-                out.append((f"{m['name']}#{rid}", m, args.replace("{region}", shlex.quote(reg))))
+                out.append((f"{key}#{rid}", m, args.replace("{region}", shlex.quote(reg))))
         elif "{regions2}" in args:
             regs = [r for _, r in regions_for(m["path"]) if r not in ("*", "no_such_contig_xyz")]
             if len(regs) >= 2:
-                out.append((f"{m['name']}#2", m, args.replace("{regions2}", shlex.quote(regs[0]) + " " + shlex.quote(regs[1]))))
+                out.append((f"{key}#2", m, args.replace("{regions2}", shlex.quote(regs[0]) + " " + shlex.quote(regs[1]))))
         else:
-            out.append((m["name"], m, args))
+            out.append((key, m, args))
     return out
 
 
@@ -243,7 +244,8 @@ def main():
         return
     if not impls:
         raise SystemExit("no port binaries built yet")
-    shutil.rmtree(os.path.join(OUT, "failures"), ignore_errors=True)
+    for k in impls:  # only this run's ports: an rs run and a go run may go side by side
+        shutil.rmtree(os.path.join(OUT, "failures", k), ignore_errors=True)
     tally = {}
     times = {}
     started = time.monotonic()
@@ -277,7 +279,7 @@ def main():
     totals = {k: [sum(tally[c][k][0] for c in tally), sum(tally[c][k][1] for c in tally)] for k in impls}
     print("total  " + "  ".join(f"{k}: {ok}/{n}" for k, (ok, n) in totals.items()) + f"   ({time.monotonic() - started:.0f}s)")
     os.makedirs(OUT, exist_ok=True)
-    with open(os.path.join(OUT, "summary.json"), "w") as f:
+    with open(os.path.join(OUT, f"summary-{'-'.join(impls)}.json"), "w") as f:
         json.dump(dict(tally=tally, totals=totals), f, indent=1)
     sys.exit(0 if all(ok == n for ok, n in totals.values()) else 1)
 
