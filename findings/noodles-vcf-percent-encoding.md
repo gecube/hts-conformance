@@ -46,3 +46,7 @@ is < 4.3, or always, to match bcftools.
 ## Checked by the lead (12 Dec 2026)
 
 Own program, own input: `EXP=missense|A,synonymous|B` (Number=1 String) comes out as `missense|A%2Csynonymous|B` through RecordBuf and lazy records, in a VCFv4.2 file and in a VCFv4.4 file; bcftools keeps the comma in both. No commits to noodles-vcf/src/io/writer on master since 3 Dec.
+
+## Verdict revised by the lead (12 Dec 2026)
+
+Not filed. VCF 4.1 and 4.2 describe INFO as "String, no whitespace, semicolons, or equals-signs permitted; commas are permitted only as delimiters for lists of values" (VCFv4.2.tex line 186, VCFv4.1.tex line 169), so a literal comma inside a Number=1 String is already invalid there. The writer changing it to %2C alters an invalid value; under the spec this is not a bug. The claim that such values are common was not checked either.
