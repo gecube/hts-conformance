@@ -1,14 +1,10 @@
 Title: bam: Index.Add panics or leaves linear index tiles unset when a record crosses a 16 kb tile
 
+Part of #UMBRELLA (porting samtools to Go on top of bíogo/hts; reference: samtools/htslib 1.25).
+
 ### What are you trying to do?
 
-Hi bíogo developers,
-
-My name is Georg. I'm a user of this kind of software somewhat indirectly: I research my family tree and use DNA tests for it, so I need to process the files they come as. samtools and htslib are the de facto standard for that, and they are inside tools like [WGS Extract](https://wgsextract.github.io) and [GenACGT](https://github.com/Okungurov/GenACGT).
-
-I wanted to see how hard it would be to port samtools to Go on top of bíogo/hts, and to Rust on top of noodles, and what would come up along the way. It is only an experiment and I'm not claiming anything with it. Most of the work (the ports, a harness that compares their output with samtools 1.25 command by command, and the analysis below) was done by Claude Opus 5.5 on my Mac; I directed it and checked the results myself. I'm filing this mainly to record what was found. I'm not asking for a fix; a possible one is at the end.
-
-Here: building a BAI with `bam.Index.Add`, the way the package documents it, for coordinate-sorted BAM files.
+Build a BAI with `bam.Index.Add`, the way the package documents it, for coordinate-sorted BAM files.
 
 **Summary:** the linear-index part of `internal.(*Index).Add` mishandles records that cross a 16 kb tile boundary. If the record starts in a tile already in the index and ends in the next one, `Add` panics ("index: unexpected alignment length"). If the record is the first to reach new tiles, the last tile it overlaps is left unset; the next record fills it with a later offset, and region queries through the index then miss the first record. That includes samtools reading a `.bai` written by `bam.WriteIndex`.
 
@@ -198,9 +194,7 @@ A possible fix, following htslib:
  	}
 ```
 
-With it, the program prints the expected output, `Add` no longer panics on our test BAMs, and region queries through the index return the same reads as samtools on 95 of 95 regions of them (leaving out the placed unmapped pairs mentioned below). `go test ./...` passes for `bam`, `csi`, `tabix`, `sam` and the rest; `bgzf` fails `TestEOF` and `ExampleReader_ReadByte` with and without the change (Go 1.27.5), so that looks unrelated. What it would change: the linear index gets an entry for every tile a record overlaps, so indexes from the same input can differ from those written before; a record ending exactly at a tile boundary no longer claims the next tile (`(End-1)/TileWidth`, as htslib). We did not compare whole `.bai` files with htslib's, only query results.
-
-Unrelated to tiles, while checking this we also saw that `sam.Record.Bin()` returns 4680 for any record with both the unmapped and mate-unmapped flags, even when it has a position; htslib stores `reg2bin(pos, pos+1)` for those, so such placed records are not found by region queries through a bíogo index. That is rarer in real data and could be its own issue.
+With it, the program prints the expected output, `Add` no longer panics on our test BAMs, and region queries through the index return the same reads as samtools on 95 of 95 regions of them (leaving out placed records whose read and mate are both unmapped, a separate issue). `go test ./...` passes for `bam`, `csi`, `tabix`, `sam` and the rest; `bgzf` fails `TestEOF` and `ExampleReader_ReadByte` with and without the change (Go 1.27.5), so that looks unrelated. What it would change: the linear index gets an entry for every tile a record overlaps, so indexes from the same input can differ from those written before; a record ending exactly at a tile boundary no longer claims the next tile (`(End-1)/TileWidth`, as htslib). We did not compare whole `.bai` files with htslib's, only query results.
 
 ### What version of Go and bíogo/hts are you using?
 
@@ -208,8 +202,6 @@ Unrelated to tiles, while checking this we also saw that `sam.Record.Bin()` retu
 go version go1.27.5 darwin/arm64
 github.com/biogo/hts v1.4.5
 ```
-
-macOS 27.0.1 on a Mac16,7 (Apple M4 Pro, 14 cores, 24 GB).
 
 ### Does this issue reproduce with the current master?
 
