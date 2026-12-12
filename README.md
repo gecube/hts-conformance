@@ -72,7 +72,7 @@ Found along the way and filed upstream:
 - samtools: #2447–#2448.
 - bíogo/hts: #171–#180.
 - noodles: #528–#537.
-- GenACGT: PR #1 and issues #2–#6.
+- GenACGT: issues #2–#6, PRs #1, #7, #8.
 - Apple: one Feedback Assistant report on `%g`.
 
 The list with links is at the end of `KNOWN_DISCREPANCIES.md`.
