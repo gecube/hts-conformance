@@ -13,3 +13,5 @@ ISSUE_LIST
 Already known here, so not filed again: `fai.NewIndex` fails on FASTA lines of 64 KiB or more (#169, closed), and BGZF decompression speed (#124). For the record on the second: `bgzf.NewReader(f, 1)` decompresses our 1M-read test BAM (282 MB of BAM data) in about 1.7 s, and htslib's `bgzip -dc` with libdeflate on one thread in about 0.5 s; in our Go port it was the bottleneck.
 
 Environment: macOS 27.0.1 on a Mac16,7 (Apple M4 Pro, 14 cores, 24 GB), go1.27.5 darwin/arm64.
+
+One more thought to close with. I believe that with the tools we have now, people and projects working together can make software better: find new, sometimes unusual ways to use it, and fix problems that have only now become practical to find. That matters more than it used to, because behaviour nobody documented or tested is also what attackers look for. None of the issues above is a security report, but a panic or a silently wrong result on unusual input is better found by us than by someone else.

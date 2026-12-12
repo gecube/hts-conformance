@@ -13,3 +13,5 @@ ISSUE_LIST
 Already reported here by others, so not filed again: #516 and #474 (CRAM decoding differences from htslib) and #464 (a file cut inside a BGZF block header reads as a clean end of file).
 
 Environment: macOS 27.0.1 on a Mac16,7 (Apple M4 Pro, 14 cores, 24 GB), rustc 1.100.1.
+
+One more thought to close with. I believe that with the tools we have now, people and projects working together can make software better: find new, sometimes unusual ways to use it, and fix problems that have only now become practical to find. That matters more than it used to, because behaviour nobody documented or tested is also what attackers look for. None of the issues above is a security report, but a panic or a silently wrong result on unusual input is better found by us than by someone else.
