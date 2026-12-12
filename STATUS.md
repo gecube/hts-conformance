@@ -1,4 +1,4 @@
-# Status (12 December 2026)
+# Status (12 December 2026, slices 1 and 2)
 
 ## Slice 1: view, index, idxstats, flagstat, quickcheck
 
@@ -42,8 +42,48 @@ CPU, so with the same `-@ 4` it is 2.5-4x slower in wall time.
 ## Library findings
 
 findings/GAPS.md (noodles and biogo/hts over htslib's, samtools' and bcftools' test files) and one file per finding.
-Checked by the lead on its minimal input: biogo-fai-blank-line, noodles-cram-no-reference-panic.
+Checked by the lead on its minimal input, with programs of its own: biogo-index-tile-boundary-panic (bam.Index.Add
+panics on ordinary sorted BAMs; no upstream issue), biogo-fai-blank-line, biogo-hex-tag, noodles-cram-no-reference-panic.
+
+## Slice 2: sort, merge, cat, reheader, faidx, view -N / -e / @PG
+
+24,720 comparisons (the oracle against itself: all pass, with merge seeded by `-s` and cat with `--no-PG`), plus three
+memory-bounded sort cases (port peak RSS <= 2x samtools' + 64 MiB with `-m 50M`).
+
+| Port | Slice 2 | Slice 1 | Code | Dependencies |
+|---|---|---|---|---|
+| rs | 24,720/24,720 | 19,016/19,016 | 8,135 lines | noodles-bgzf (libdeflate), noodles-bam/sam/csi/core; libc for `%g`, `strtod`, `regcomp` |
+| go | 24,720/24,720 | 19,016/19,016 | 10,681 lines | klauspost/compress only (biogo/hts dropped: its BGZF was the bottleneck, everything else differed from htslib) |
+
+Both ports sort within `-m` and spill to `-T` temp files as bam_sort.c does, reproduce `hts_srand48`/`hts_lrand48` for
+merge's ID suffixes, port hts_expr.c for `-e`. For `=~`, rs calls libc `regcomp`; go has its own engine that
+reproduces macOS `regcomp` (checked on 560k random pattern/subject pairs).
+
+### Speed after slice 2 (harness/bench.py, same machine, idle)
+
+```
+command               -@            c wall/cpu/rss           rs wall/cpu/rss           go wall/cpu/rss
+view -h (SAM out)      1        0.54s/ 0.52s/   2M   0.57s/ 0.55s/   4M (1.06x)   1.33s/ 1.35s/  13M (2.46x)
+view -h (SAM out)      4        0.14s/ 0.61s/  14M   0.10s/ 0.71s/  10M (0.71x)   0.36s/ 1.80s/  16M (2.57x)
+view -b (BAM out)      1        3.03s/ 2.92s/   4M   2.75s/ 2.65s/   4M (0.91x)   3.89s/ 3.85s/  15M (1.28x)
+view -b (BAM out)      4        0.82s/ 3.05s/  14M   0.61s/ 2.83s/   8M (0.74x)   0.74s/ 4.37s/  28M (0.90x)
+view -c                1        0.39s/ 0.38s/   2M   0.39s/ 0.38s/   2M (1.00x)   1.13s/ 1.14s/  11M (2.90x)
+view -c                4        0.09s/ 0.42s/   5M   0.09s/ 0.43s/   3M (1.00x)   0.33s/ 1.44s/  14M (3.67x)
+index                  4        0.09s/ 0.43s/   5M   0.09s/ 0.43s/   4M (1.00x)   0.33s/ 1.45s/  15M (3.67x)
+flagstat               4        0.09s/ 0.43s/   4M   0.09s/ 0.43s/   3M (1.00x)   0.35s/ 1.48s/  15M (3.89x)
+```
+
+go now honours `-@` (before, it ran about 8 goroutines whatever `-@` said, which made it look faster at `-@ 1`).
+Reading is 2.5-3.9x samtools: pure-Go inflate against libdeflate. sort and merge (by hand, synth_big, `-m 50M`):
+rs within noise of samtools; go 1.04-1.3x wall, about 1.4x CPU.
+
+## Found outside the libraries
+
+- samtools 1.25 `flagstat -@ N` hangs on a BAM cut inside its header block
+  (findings/samtools-flagstat-threads-truncated-header-hang.md; reproduced by the lead).
+- macOS libc `%g` keeps a trailing zero on exact ties (`5312405.0` -> `5.31240e+06`), so samtools on macOS and Linux
+  print such float tags differently.
 
 ## Next
 
-Slice 2: sort, cat, reheader, faidx, merge; `view -e` (filter expressions), `-N`, `@PG` lines.
+Slice 3: collate, fixmate, markdup, fastq, import. Then VCF/BCF and bcftools, mpileup/call, CRAM, minibwa.
