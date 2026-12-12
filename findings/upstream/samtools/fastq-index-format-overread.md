@@ -16,6 +16,14 @@ MCN
 
 `MCN` is the next tag's name `MC` and its type byte `Z`. With BC as the last tag the same code reads past the end of `b->data`; in our runs that gave bytes left there by earlier records, different from run to run of the corpus.
 
-A possible fix: step over a separator only when there is one (`bc = *bc_end ? bc_end + 1 : bc_end`, the same for `qt`), so a missing second index gives an empty index and no record.
+A possible fix: step over the separator only when there is one, in both the `n` and the `i` case:
 
-Not a security report: the bytes come from the process's own heap. samtools 1.25 from the release tarball and samtools develop at 9683f68 (with htslib develop at c01ee6b) give the same; macOS 27.0.1 arm64.
+```c
+bc = bc_end + (len==0 && *bc_end);
+if (qt)
+    qt = qt_end + (len==0 && *qt_end);
+```
+
+A missing second index then has length 0, and `write_index_rec` writes no record for it. With this change to samtools 1.25, `i2.fq` above is empty, and a BC tag with two indexes (`BC:Z:ACGT-TTGG`) still gives `ACGT` and `TTGG`. We did not run samtools' test suite with it.
+
+samtools 1.25 from the release tarball and samtools develop at 9683f68 (with htslib develop at c01ee6b) give the same; macOS 27.0.1 arm64.
