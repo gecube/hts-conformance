@@ -58,7 +58,7 @@ Found along the way and filed upstream:
 - htslib: #2234–#2236.
 - bíogo/hts: #171–#180.
 - noodles: #528–#536.
-- GenACGT: PR #1 and issues #2–#4.
+- GenACGT: PR #1 and issues #2–#6.
 - Apple: one Feedback Assistant report on `%g`.
 
 The list with links is at the end of `KNOWN_DISCREPANCIES.md`.

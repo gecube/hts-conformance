@@ -27,7 +27,7 @@ says how the ports deal with it. The details and minimal inputs are in `findings
 - htslib: [#2234](https://github.com/samtools/htslib/issues/2234) (threaded header read hangs on a truncated BAM, with a tested patch), [#2235](https://github.com/samtools/htslib/issues/2235) (VCF 4.4 `/.` written as `.`), [#2236](https://github.com/samtools/htslib/issues/2236) (faidx with spaces in sequence lines).
 - bíogo/hts: [#171](https://github.com/biogo/hts/issues/171) (umbrella) and #172–#180.
 - noodles: [#528](https://github.com/zaeleus/noodles/issues/528) (umbrella) and #529–#536.
-- GenACGT: [PR #1](https://github.com/Okungurov/GenACGT/pull/1) (README minimum macOS, engine tests in CI); issues [#2](https://github.com/Okungurov/GenACGT/issues/2) (flagstat hang), [#3](https://github.com/Okungurov/GenACGT/issues/3) (signals to reaped PIDs), [#4](https://github.com/Okungurov/GenACGT/issues/4) (orphaned tools), with a tested patch for #3 and #4.
+- GenACGT: [PR #1](https://github.com/Okungurov/GenACGT/pull/1) (README minimum macOS, engine tests in CI); issues [#2](https://github.com/Okungurov/GenACGT/issues/2) (flagstat hang), [#3](https://github.com/Okungurov/GenACGT/issues/3) (signals to reaped PIDs), [#4](https://github.com/Okungurov/GenACGT/issues/4) (orphaned tools), [#5](https://github.com/Okungurov/GenACGT/issues/5) (the RAM guard takes over a pause the person asked for), [#6](https://github.com/Okungurov/GenACGT/issues/6) (a second brew upgrade after Check for Updates during an install), with tested patches for #3–#6.
 - Apple: Feedback Assistant report on `%g` (row 13).
 
 `findings/upstream/*/FILED.md` map each draft to its issue.
