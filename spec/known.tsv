@@ -87,3 +87,6 @@ fastq_index_files	up/samtools-1.25__test__markdup__18_primary_duplicate_count	ro
 bq_info	vcf/vcf_up__bcftools-1.25__test__view64bit.3.vcf	row 20: bcftools query prints %POS through kputw (int), so positions past 2^31 wrap
 bq_info	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 20: bcftools query prints %POS through kputw (int), so positions past 2^31 wrap
 bq_site	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 20: bcftools query prints %POS through kputw (int), so positions past 2^31 wrap
+bfilter_S_dp	vcf/vcf_synth_v44.vcf	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
+bfilter_S_dp	vcfidx/vcfidx_synth_v44.bcf	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
+bfilter_S_dp	vcfidx/vcfidx_synth_v44.vcf.gz	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
