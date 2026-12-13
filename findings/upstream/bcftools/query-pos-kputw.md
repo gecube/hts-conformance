@@ -15,4 +15,4 @@ $ bcftools query -f '%CHROM\t%POS\n' test/longrefs/index.vcf | head -1
 
 A possible fix: `kputll` in those four handlers (and wherever else convert.c prints a position).
 
-Checked with bcftools 1.25 and develop a7a5daf7 (the four handlers are unchanged there); macOS 27.0.1 arm64. Not filed.
+Checked with bcftools 1.25 and develop a7a5daf7 (`process_pos` there still uses `kputw`; the source was checked, develop was not built); macOS 27.0.1 arm64. Not filed.
