@@ -602,6 +602,7 @@ def main():
     ap.add_argument("--case")
     ap.add_argument("--file")
     ap.add_argument("--slice", type=int)
+    ap.add_argument("--skip-slice", default="", help="comma-separated slices to leave out (a port that lacks them yet)")
     ap.add_argument("--jobs", type=int, default=max(1, os.cpu_count() // 2))
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--max-files", type=int, help="at most N inputs per case (quick runs)")
@@ -620,7 +621,9 @@ def main():
             raise SystemExit(f"{i}: unknown implementation; give it as {i}=PATH")
         if not os.access(IMPLS[i], os.X_OK):
             raise SystemExit(f"{i}: no binary at {IMPLS[i]}")
-    cases = [c for c in load_spec() if (not a.case or re.search(a.case, c["id"])) and (not a.slice or c["slice"] == a.slice)]
+    skip = {int(x) for x in a.skip_slice.split(",") if x}
+    cases = [c for c in load_spec() if (not a.case or re.search(a.case, c["id"])) and (not a.slice or c["slice"] == a.slice)
+             and c["slice"] not in skip]
     manifest = load_manifest()
     if a.bench:
         manifest = [m for m in manifest if m["name"] == "synth_big"]
