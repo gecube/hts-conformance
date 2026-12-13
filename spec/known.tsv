@@ -82,3 +82,8 @@ fastq_index_files	md/md_binned	row 16 (samtools#2447)
 fastq_index_files	md/md_namesorted	row 16 (samtools#2447)
 fastq_index_files	md/md_small	row 16 (samtools#2447)
 fastq_index_files	md/md_up__18_primary_duplicate_count	row 16 (samtools#2447)
+fastq_index_files	sorted/samtools-1.25__test__markdup__18_primary_duplicate_count	row 16 (samtools#2447)
+fastq_index_files	up/samtools-1.25__test__markdup__18_primary_duplicate_count	row 16 (samtools#2447)
+bq_info	vcf/vcf_up__bcftools-1.25__test__view64bit.3.vcf	row 20: bcftools query prints %POS through kputw (int), so positions past 2^31 wrap
+bq_info	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 20: bcftools query prints %POS through kputw (int), so positions past 2^31 wrap
+bq_site	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 20: bcftools query prints %POS through kputw (int), so positions past 2^31 wrap
