@@ -11,3 +11,4 @@
 - 08-fastq-wrapped-records.md: https://github.com/zaeleus/noodles/issues/535
 - 09-bam-index-sort-order.md: https://github.com/zaeleus/noodles/issues/536
 - 10-fastq-quality-length.md: https://github.com/zaeleus/noodles/issues/537 (13 Dec 2026; added to the list in #528)
+- 11-bcf-index-long-contig.md: https://github.com/zaeleus/noodles/issues/538 (13 Dec 2026; added to the list in #528)

@@ -107,8 +107,9 @@ Found along the way and filed upstream:
 
 - htslib: #2234–#2236.
 - samtools: #2447–#2448.
+- bcftools: #2629–#2630.
 - bíogo/hts: #171–#180.
-- noodles: #528–#537.
+- noodles: #528–#538.
 - GenACGT: issues #2–#6, PRs #1, #7, #8.
 - Apple: one Feedback Assistant report on `%g`.
 

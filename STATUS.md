@@ -138,7 +138,7 @@ builder with `hts_adjust_csi_settings`, BGZF read in the module so virtual offse
 synced reader's regions/targets), one binary under two names chosen by argv[0], and an hFILE-like output buffer so
 that `error()` exits lose the same buffered output htslib loses. noodles-vcf/bcf are not used: htslib's exact typing,
 dummy header lines and error codes are not theirs, and noodles' BCF indexer cannot hold long contigs
-(`findings/noodles-bcf-index-long-contig.md`, draft `findings/upstream/noodles/11-*`).
+(`findings/noodles-bcf-index-long-contig.md`, filed as noodles#538).
 
 go: `cmd/bcftools` over `internal/vcf`, a port of htslib's vcf.c (header dictionaries and IDX, VCF parse into BCF-typed
 shared/indiv blocks, vcf_format, BCF read/write, get_rlen, tbx_parse1, CSI/TBI building), the synced reader's region and
@@ -147,8 +147,8 @@ target handling and its exit codes, a subset of filter.c expressions (columns, I
 htslib's local-allele branch of `bcf_remove_allele_set` (LAA, Number=LA/LR/LG) and its count checks, and `filter -S`.
 `query` parses only the columns its format and filter need (`max_unpack`), so a gVCF block before a region overlaps it
 only when END or an INFO tag is printed or tested; every text VCF opened by name gets the contigs its index names
-(`vcf_hdr_read`); `sort` aborts like bcftools 1.25 on a position past 2^31 (row 22, bcftools#2043, fixed in develop). Found on the way, drafts only: bcftools query wraps positions past 2^31 (`kputw`), and `filter -S` on a
-record without GT writes the previous record's buffer or aborts (`findings/upstream/bcftools/`).
+(`vcf_hdr_read`); `sort` aborts like bcftools 1.25 on a position past 2^31 (row 22, bcftools#2043, fixed in develop). Found on the way and filed: bcftools#2629 (query wraps positions past 2^31, `kputw`) and bcftools#2630 (`filter -S` on a
+record without GT writes the previous record's buffer or aborts).
 
 ## Next
 

@@ -38,6 +38,7 @@ fn main() -> std::io::Result<()> {
             .build();
         writer.write_variant_record(&header, &record)?;
     }
+    writer.try_finish()?;
     drop(writer);
 
     match bcf::fs::index("long.bcf") {

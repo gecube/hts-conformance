@@ -32,7 +32,7 @@ files are expected to be indexed through the same index scheme ... as BAM files"
 
 A gap in noodles: CSI is the index that exists for such references, and the indexer uses the one depth that cannot
 hold them. Plant genomes (wheat, barley, oat, many conifers) and some animal genomes (axolotl, lungfish) have
-chromosomes longer than 512 Mbp. Draft: findings/upstream/noodles/11-bcf-index-long-contig.md (not filed).
+chromosomes longer than 512 Mbp. Filed: https://github.com/zaeleus/noodles/issues/538 (text: findings/upstream/noodles/11-bcf-index-long-contig.md).
 
 ## In the ports
 
