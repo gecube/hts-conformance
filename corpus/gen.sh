@@ -158,6 +158,8 @@ print -n "not a vcf file" > "$data/vcfbad/text.vcf"
 : > "$data/vcfbad/empty.vcf"
 "$B" view --no-version -h "$data/vcf/synth_ms.vcf" > "$data/vcfbad/header_only.vcf"
 { head -c 4000 "$data/vcf/synth_ms.vcf"; print; } > "$data/vcfbad/cut_line.vcf"
+# FORMAT in the #CHROM line but no sample: htslib refuses the header.
+print -r -- $'##fileformat=VCFv4.2\n##contig=<ID=1,length=1000>\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\n1\t5\t.\tA\tC\t.\t.\t.\tGT' > "$data/vcfbad/format_no_samples.vcf"
 fi
 
 # Slice 5: bcftools mpileup and call. mp/: each BAM (sorted, indexed) with the reference it was aligned to, which the

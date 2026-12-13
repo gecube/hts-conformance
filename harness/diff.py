@@ -597,7 +597,12 @@ def make_shared(args, m, tmp):
             elif n in ("chrM", "MT"):
                 ploidy += [f"{n}\t1\t{ln}\tM\t1", f"{n}\t1\t{ln}\tF\t1"]
         ploidy += ["*\t*\t*\tM\t2", "*\t*\t*\tF\t2"]
+        # AlphaMissense and the health reads name the sample by the BAM's own @RG SM (no -G): {gx_sm_m}. A file with
+        # no @RG is named by its path, as mpileup names it.
+        sm = next((x[3:] for line in sq.splitlines() if line.startswith("@RG")
+                   for x in line.split("\t")[1:] if x.startswith("SM:")), m["path"])
         files = {"{gx_rg}": ("rg.txt", f"*\t{m['path']}\tGX\n"), "{gx_samples_m}": ("samples_m.txt", "GX\tM\n"),
+                 "{gx_sm_m}": ("sm_m.txt", f"{sm}\tM\n"),
                  "{gx_samples_f}": ("samples_f.txt", "GX\tF\n"), "{gx_ploidy}": ("ploidy.txt", "\n".join(ploidy) + "\n")}
         if "{gx_sites}" in args:  # every k-th covered position (at most about 4,000), in the file's order
             d = subprocess.run([ORACLE, "depth", m["path"]], capture_output=True, text=True).stdout.splitlines()
