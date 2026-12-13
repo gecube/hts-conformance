@@ -620,16 +620,42 @@ def make_shared(args, m, tmp):
     return shared
 
 
+def fuse_args(args):
+    """A fuse_ case's command for a port: `bcftools mpileup A | bcftools call B [| rest]` as the port's one-process
+    `bcftools mpileup-call A -- B [| rest]`, with the same arguments."""
+    stages = args.split(" | ")
+    mp, ca = "bcftools mpileup ", "bcftools call "
+    if not (stages[0].startswith(mp) and len(stages) > 1 and stages[1].startswith(ca)):
+        raise SystemExit(f"fuse_ case without mpileup | call: {args}")
+    first = "bcftools mpileup-call " + stages[0][len(mp):] + " -- " + stages[1][len(ca):]
+    return " | ".join([first] + stages[2:])
+
+
+def fuse_code(code):
+    """The exit codes of the oracle's `mpileup | call [| rest]` as the fused command gives them: mpileup's when it
+    failed (not by SIGPIPE, which means call stopped first), else call's; the codes of later stages kept."""
+    if not isinstance(code, tuple) or len(code) < 2:
+        return code
+    m, c, *rest = code
+    head = m if m not in (0, -13) else c
+    return (head, *rest) if rest else head
+
+
 def one(case, inst, impls, timeout):
     iid, m, args = inst
     results = {}
+    fused = case["id"].startswith("fuse_")
     with tempfile.TemporaryDirectory(prefix="hp-") as tmp:
         shared = make_shared(args, m, tmp)
         runs = {}
         for name, binary in [("c", ORACLE)] + [(k, IMPLS[k]) for k in impls]:
             work = os.path.join(tmp, name)
             os.makedirs(work)
-            runs[name] = run(binary, args, m, work, timeout, shared, case["compare"].startswith("copy_"))
+            oracle = os.path.realpath(binary) == os.path.realpath(ORACLE)
+            a = fuse_args(args) if fused and not oracle else args
+            runs[name] = run(binary, a, m, work, timeout, shared, case["compare"].startswith("copy_"))
+            if fused and oracle:
+                runs[name]["code"] = fuse_code(runs[name]["code"])
         for k in impls:
             why = compare(case, runs["c"], runs[k])
             results[k] = dict(ok=why is None, why=why, secs=runs[k]["secs"], argv=runs[k]["argv"],

@@ -305,3 +305,14 @@ call_clinvar	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a
 call_am	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy GRCh38 -Ov
 call_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy-file {gx_ploidy} -S {gx_sm_m} -Ov
 call_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
+# Slice 5, one process: the same pipelines; a port runs them as `bcftools mpileup-call <mpileup args> -- <call args>`
+# (harness/diff.py fuse_args), the oracle as the pipe; the output and the exit codes (fuse_code) must agree.
+fuse_gvcf_m	5	mp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+fuse_gvcf_f	5	mp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_f} -Oz -o {o:piece.vcf.gz}
+fuse_gvcf_r	5	mpsynth	files	bcftools mpileup --no-version -f {ref} -r {region} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+fuse_v_m	5	mp	stdout	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m -v --ploidy-file {gx_ploidy} -S {gx_samples_m} -Ov
+fuse_panel	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -G {gx_rg} -q 20 -Q 20 -d 500 -I -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --ploidy-file {gx_ploidy} -S {gx_samples_f} -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+fuse_clinvar	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -m -Ov
+fuse_am	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy GRCh38 -Ov
+fuse_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy-file {gx_ploidy} -S {gx_sm_m} -Ov
+fuse_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
