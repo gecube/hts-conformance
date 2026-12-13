@@ -13,6 +13,19 @@ $ bcftools query -f '%CHROM\t%POS\n' test/longrefs/index.vcf | head -1
 
 (`test/longrefs/index.vcf` is htslib's test file; 10009999919 - 2^33 = 1420065327.)
 
-A possible fix: `kputll` in those four handlers (and wherever else convert.c prints a position).
+A possible fix: `kputll` in those four handlers and in the `CHROM:POS` fallback of `process_chrom_pos_id`:
 
-Checked with bcftools 1.25 and develop a7a5daf7 (`process_pos` there still uses `kputw`; the source was checked, develop was not built); macOS 27.0.1 arm64. Not filed.
+```diff
+-static void process_pos(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos+1, str); }
+-static void process_pos0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos, str); }
+-static void process_end(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos+line->rlen, str); }
+-static void process_end0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos+line->rlen-1, str); }
++static void process_pos(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos+1, str); }
++static void process_pos0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos, str); }
++static void process_end(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos+line->rlen, str); }
++static void process_end0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos+line->rlen-1, str); }
+```
+
+With it, develop prints `1	10009999919	10009999918	10009999919	10009999918` for `%CHROM\t%POS\t%POS0\t%END\t%END0` on the first record, and bcftools' `test_vcf_query`, `test_vcf_filter` and `test_vcf_convert` pass (610/610).
+
+Checked with bcftools 1.25 and with develop a7a5daf (htslib develop c01ee6b), both built here: the same wrapped output. No existing issue or PR found (searched for query, POS, 64-bit, kputw; #2043 and #1202 are about `sort`, #1961 about INFO values). macOS 27.0.1 arm64. Not filed.

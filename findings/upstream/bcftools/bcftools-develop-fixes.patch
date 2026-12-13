@@ -1,0 +1,40 @@
+diff --git a/convert.c b/convert.c
+index 75579db..4d90669 100644
+--- a/convert.c
++++ b/convert.c
+@@ -136,10 +136,10 @@ filter_expr_t;
+ static fmt_t *register_tag(convert_t *convert, char *key, int is_gtf, int type);
+ 
+ static void process_chrom(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputs(convert->header->id[BCF_DT_CTG][line->rid].key, str); }
+-static void process_pos(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos+1, str); }
+-static void process_pos0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos, str); }
+-static void process_end(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos+line->rlen, str); }
+-static void process_end0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputw(line->pos+line->rlen-1, str); }
++static void process_pos(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos+1, str); }
++static void process_pos0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos, str); }
++static void process_end(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos+line->rlen, str); }
++static void process_end0(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputll(line->pos+line->rlen-1, str); }
+ static void process_id(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputs(line->d.id, str); }
+ static void process_ref(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str) { kputs(line->d.allele[0], str); }
+ static void process_alt(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str)
+@@ -736,7 +736,7 @@ static void process_chrom_pos_id(convert_t *convert, bcf1_t *line, fmt_t *fmt, i
+         // use CHROM:POS instead of ID
+         kputs(convert->header->id[BCF_DT_CTG][line->rid].key, str);
+         kputc(':', str);
+-        kputw(line->pos+1, str);
++        kputll(line->pos+1, str);
+     }
+ }
+ static void process_gt_to_prob3(convert_t *convert, bcf1_t *line, fmt_t *fmt, int isample, kstring_t *str)
+diff --git a/vcffilter.c b/vcffilter.c
+index 5f26e5b..e457cf5 100644
+--- a/vcffilter.c
++++ b/vcffilter.c
+@@ -402,6 +402,7 @@ static void set_genotypes(args_t *args, bcf1_t *line, int pass_site)
+     has_ac = has_ac==line->n_allele-1 ? 1 : 0;
+ 
+     int new_gt = 0, ngts = bcf_get_format_int32(args->hdr, line, "GT", &args->tmpi, &args->ntmpi);
++    if ( ngts<=0 ) return;  // no FORMAT/GT in this record: nothing to set
+     ngts /= bcf_hdr_nsamples(args->hdr);
+     if ( args->set_gts==SET_GTS_MISSING ) new_gt = bcf_gt_missing;
+     else if ( args->set_gts==SET_GTS_REF ) new_gt = bcf_gt_unphased(0);

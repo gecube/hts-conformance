@@ -27,6 +27,14 @@ $ bcftools filter -S . -e 'FMT/DP<10' nogt2.vcf | grep -v '^#' | cut -f2,9-
 10	GT:DP	.:3	.:40
 ```
 
-A possible fix: return from `set_genotypes` when `ngts <= 0` (the record has no genotypes to set).
+A possible fix: return from `set_genotypes` when the record has no GT to set:
 
-Both inputs checked with bcftools 1.25 on macOS 27.0.1 arm64; develop was not built. Not filed.
+```diff
+     int new_gt = 0, ngts = bcf_get_format_int32(args->hdr, line, "GT", &args->tmpi, &args->ntmpi);
++    if ( ngts<=0 ) return;  // no FORMAT/GT in this record: nothing to set
+     ngts /= bcf_hdr_nsamples(args->hdr);
+```
+
+With it, develop writes the first input unchanged (exit 0) and the second as `5 GT:DP ./.:3 1/1:40` and `10 DP 3 40`; bcftools' `test_vcf_filter`, `test_vcf_query` and `test_vcf_convert` pass (610/610).
+
+Both inputs checked with bcftools 1.25 and with develop a7a5daf (htslib develop c01ee6b), both built here: the same output, and the same assertion (vcf.c line 6248 on develop). No existing issue or PR found (searched for set-GTs, filter -S, the assertion text). macOS 27.0.1 arm64. Not filed.
