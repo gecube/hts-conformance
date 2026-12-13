@@ -122,17 +122,21 @@ without an error).
 Slice 4: VCF/BCF and bcftools (view, index, query, sort, concat; a `bcftools` binary in each port). Then mpileup/call,
 CRAM, minibwa.
 
-## Slice 4: bcftools view, query, index, sort, concat, filter (in progress)
+## Slice 4: bcftools view, query, index, sort, concat, filter
 
 61 cases over 829 VCF/BCF inputs (every upstream htslib/bcftools test VCF/BCF the oracle reads, plus synthetic files from
-`corpus/synth_vcf.py`; indexed copies; concat pairs; damaged files), 33,935 comparisons. GenACGT's own bcftools calls
-(PipelineExport, ClinVar, Haplogroups, PharmCAT, PersonSplit, ExportSheet) come first; `mpileup`/`call` are slice 5,
-`convert --gvcf2vcf` and `consensus` are not in yet.
+`corpus/synth_vcf.py`; indexed copies; concat pairs; damaged files), 33,935 comparisons. The oracle against itself:
+33,935/33,935. GenACGT's own bcftools calls (PipelineExport, ClinVar, Haplogroups, PharmCAT, PersonSplit, ExportSheet)
+come first; `mpileup`/`call` are slice 5; `convert --gvcf2vcf` and `consensus` are not in yet.
 
-- go: `cmd/bcftools` over `internal/vcf`, a port of htslib's vcf.c (header dictionaries and IDX, VCF parse into BCF-typed
-  shared/indiv blocks, vcf_format, BCF read/write, get_rlen, tbx_parse1, CSI/TBI building), bcftools' region/target
-  handling, a subset of filter.c expressions, allele trimming (`-a`) and AC/AN recalculation. First full run: 31,331/33,935;
-  the failing groups found there (computed AF, `&` vs `&&`, exit codes of the synced reader, broken records, index contigs
-  added to the header, undefined query tags) were fixed and re-checked on their inputs; see the commit log for the
-  current totals.
-- rs: not started for slice 4 (the harness and CI skip slice 4 for rs: `--skip-slice 4`).
+| Port | Slice 4 | Not matching |
+|---|---|---|
+| go | 33,909/33,935 (6 of them known: `spec/known.tsv`, rows 20–21) | `view -a` and the gVCF pipeline on local-allele files (LAA/LPL, tag2tag.LPL.*, query.gtidx.1, setGT.5: 5 each); `query -r` on gVCF blocks before a region (4: bcftools query matches regions by POS there, view by the record's span); `sort` on the annovar test file and two 64-bit-position files (3 each) |
+| rs | not ported yet (another agent; the harness runs it with `--skip-slice 4`) | |
+
+go: `cmd/bcftools` over `internal/vcf`, a port of htslib's vcf.c (header dictionaries and IDX, VCF parse into BCF-typed
+shared/indiv blocks, vcf_format, BCF read/write, get_rlen, tbx_parse1, CSI/TBI building), the synced reader's region and
+target handling and its exit codes, a subset of filter.c expressions (columns, INFO/FORMAT tags, TYPE, GT classes,
+`&`/`&&`, computed AC/AN/AF), convert.c's lazy tag checks, allele trimming (`-a`) with AC/AN recalculation, and
+`filter -S`. Found on the way, drafts only: bcftools query wraps positions past 2^31 (`kputw`), and `filter -S` on a
+record without GT writes the previous record's buffer or aborts (`findings/upstream/bcftools/`).
