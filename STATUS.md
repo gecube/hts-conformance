@@ -162,12 +162,14 @@ file, `-m -v --ploidy 2`). Inputs (`mp`, 16): bcftools' own mpileup test BAMs wi
 `corpus/synth_mp.py`'s sample, male and female, on a small genome with planted SNVs, MNPs and left-aligned indels,
 haploid X outside a PAR and Y, chrM at 600x, low- and no-coverage stretches, two read groups, overlapping mates,
 adapter read-through, duplicates, secondary/supplementary/QC-failed records. GenACGT's helper files are written per run
-by the harness (`{gx_rg}`, `{gx_samples_m|f}`, `{gx_sm_m}`, `{gx_ploidy}`, `{gx_sites}`). 498 comparisons; the oracle
-against itself 498/498.
+by the harness (`{gx_rg}`, `{gx_samples_m|f}`, `{gx_sm_m}`, `{gx_ploidy}`, `{gx_sites}`). The nine pipelines again as
+`fuse_*`: the oracle runs the pipe, a port its one-process `bcftools mpileup-call <mpileup args> -- <call args>`
+(`fuse_args`), and the exit codes are compared as one process gives them (`fuse_code`). 704 comparisons; the oracle
+against itself 704/704.
 
 | Port | Slice 5 | Not matching |
 |---|---|---|
-| rs | 498/498 | — |
+| rs | 704/704, and 704/704 with `SAMTOOLS_RS_ACCEL=all` (NEON BAQ, the gVCF fast path in `mpileup-call`) | — |
 | go | not ported | — |
 
 rs: `src/vcf/` `mpileup.rs` (options, samples, regions, the BAM index iterator, records), `plp.rs` (htslib's pileup

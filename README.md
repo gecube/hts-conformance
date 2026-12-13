@@ -92,7 +92,7 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 to 5 pass in the Rust port: 105,678 comparisons on macOS (13 December 2026), 15 of them known differences where
+Slices 1 to 5 pass in the Rust port: 105,884 comparisons on macOS (13 December 2026), 15 of them known differences where
 samtools or bcftools themselves misbehave (`spec/known.tsv`); the Go port passes slices 1 to 4. CI runs every slice on
 macOS and Linux.
 
