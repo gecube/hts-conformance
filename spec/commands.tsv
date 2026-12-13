@@ -176,6 +176,7 @@ fastq_d	3	all,pe	stdout	fastq -d RG:rg1 {in}
 fastq_U	3	all	stdout	fastq -U {in}
 fastq_no_sc	3	all,pe	stdout	fastq --no-sc {in}
 fastq_index_files	3	all	files	fastq --i1 {o:i1.fq} --i2 {o:i2.fq} --index-format 'i*i*' -1 {o:r1.fq} -2 {o:r2.fq} {in}
+fastq_index_one	3	all	files	fastq --i1 {o:i1.fq} --index-format 'i*' -1 {o:r1.fq} -2 {o:r2.fq} {in}
 fastq_bgzf_ext	3	pe	files	fastq -1 {o:r1.fq.bgzf} -2 {o:r2.fq.bgzf} {in}
 fastq_stdin	3	pe	stdout	fastq - <{in}
 fastq_bad	3	bad	stdout	fastq {in}
