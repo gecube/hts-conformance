@@ -92,14 +92,16 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 and 2 pass in full in both ports: 43,736 comparisons over 972 corpus files (BAM and FASTA), on macOS and on
-Linux (CI, 12 December 2026).
+Slices 1 to 4 pass in both ports: 104,744 comparisons on macOS (13 December 2026), 15 of them known differences where
+samtools or bcftools themselves misbehave (`spec/known.tsv`). CI runs every slice on macOS and Linux.
 
 - Slice 1: `view`, `index`, `idxstats`, `flagstat`, `quickcheck`.
 - Slice 2: `sort`, `merge`, `cat`, `reheader`, `faidx`, and `view -N`/`-e`/`@PG`.
+- Slice 3: `collate`, `fixmate`, `markdup`, `fastq`/`fasta`, `import`.
+- Slice 4: bcftools `view`, `query`, `index`, `sort`, `concat`, `filter` (a `bcftools` binary next to `samtools`).
 
-Next comes slice 3 (`collate`, `fixmate`, `markdup`, `fastq`, `import`). After it: VCF/BCF and bcftools, `mpileup`/`call`,
-CRAM, and minibwa. Details are in `STATUS.md`.
+Next comes slice 5 (`mpileup`/`call`), then CRAM and minibwa. Details are in `STATUS.md`; speed against samtools, with
+per-command budgets, in `PERFORMANCE.md`.
 
 Found along the way and filed upstream:
 

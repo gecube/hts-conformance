@@ -1,4 +1,4 @@
-# Status (13 December 2026, slices 1 to 3)
+# Status (13 December 2026, slices 1 to 4)
 
 ## Slice 1: view, index, idxstats, flagstat, quickcheck
 
@@ -117,10 +117,6 @@ without an error).
 - macOS libc `%g` keeps a trailing zero on exact ties (`5312405.0` -> `5.31240e+06`), so samtools on macOS and Linux
   print such float tags differently.
 
-## Next
-
-Slice 4: VCF/BCF and bcftools (view, index, query, sort, concat; a `bcftools` binary in each port). Then mpileup/call,
-CRAM, minibwa.
 
 ## Slice 4: bcftools view, query, index, sort, concat, filter
 
@@ -131,8 +127,18 @@ come first; `mpileup`/`call` are slice 5; `convert --gvcf2vcf` and `consensus` a
 
 | Port | Slice 4 | Not matching |
 |---|---|---|
-| go | 33,929/33,935 (the 6 others known: `spec/known.tsv`, rows 20–21); slices 1–3 re-run after: 19,577/19,577, 25,453/25,453, 25,770/25,779 (9 known) | — |
-| rs | not ported yet (another agent; the harness runs it with `--skip-slice 4`) | |
+| go | 33,929/33,935 (the 6 others known: `spec/known.tsv`, rows 20–21) | — |
+| rs | 33,929/33,935 (the same 6 known) | — |
+
+Full run of slices 1–4 for both ports in one run (13 December, macOS): rs and go each 104,729/104,744, the 15 others
+known (9 in slice 3, 6 in slice 4); slice 1 19,577, slice 2 25,453, slice 3 25,770/25,779, slice 4 33,929/33,935.
+
+rs: `src/vcf/` follows the same design (records as BCF-typed blocks, ports of `vcf_parse`/`vcf_format`, the CSI/TBI
+builder with `hts_adjust_csi_settings`, BGZF read in the module so virtual offsets match `bgzf_tell`, filter.c and the
+synced reader's regions/targets), one binary under two names chosen by argv[0], and an hFILE-like output buffer so
+that `error()` exits lose the same buffered output htslib loses. noodles-vcf/bcf are not used: htslib's exact typing,
+dummy header lines and error codes are not theirs, and noodles' BCF indexer cannot hold long contigs
+(`findings/noodles-bcf-index-long-contig.md`, draft `findings/upstream/noodles/11-*`).
 
 go: `cmd/bcftools` over `internal/vcf`, a port of htslib's vcf.c (header dictionaries and IDX, VCF parse into BCF-typed
 shared/indiv blocks, vcf_format, BCF read/write, get_rlen, tbx_parse1, CSI/TBI building), the synced reader's region and
@@ -143,3 +149,8 @@ htslib's local-allele branch of `bcf_remove_allele_set` (LAA, Number=LA/LR/LG) a
 only when END or an INFO tag is printed or tested; every text VCF opened by name gets the contigs its index names
 (`vcf_hdr_read`); `sort` aborts like bcftools 1.25 on a position past 2^31 (row 22, bcftools#2043, fixed in develop). Found on the way, drafts only: bcftools query wraps positions past 2^31 (`kputw`), and `filter -S` on a
 record without GT writes the previous record's buffer or aborts (`findings/upstream/bcftools/`).
+
+## Next
+
+Slice 5: `mpileup`/`call` (bit-exact floating point: FMA and `log` must match clang's on each platform). Then CRAM
+and minibwa.
