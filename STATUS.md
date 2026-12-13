@@ -131,12 +131,15 @@ come first; `mpileup`/`call` are slice 5; `convert --gvcf2vcf` and `consensus` a
 
 | Port | Slice 4 | Not matching |
 |---|---|---|
-| go | 33,909/33,935 (6 of them known: `spec/known.tsv`, rows 20–21) | `view -a` and the gVCF pipeline on local-allele files (LAA/LPL, tag2tag.LPL.*, query.gtidx.1, setGT.5: 5 each); `query -r` on gVCF blocks before a region (4: bcftools query matches regions by POS there, view by the record's span); `sort` on the annovar test file and two 64-bit-position files (3 each) |
+| go | 33,929/33,935 (the 6 others known: `spec/known.tsv`, rows 20–21); slices 1–3 re-run after: 19,577/19,577, 25,453/25,453, 25,770/25,779 (9 known) | — |
 | rs | not ported yet (another agent; the harness runs it with `--skip-slice 4`) | |
 
 go: `cmd/bcftools` over `internal/vcf`, a port of htslib's vcf.c (header dictionaries and IDX, VCF parse into BCF-typed
 shared/indiv blocks, vcf_format, BCF read/write, get_rlen, tbx_parse1, CSI/TBI building), the synced reader's region and
 target handling and its exit codes, a subset of filter.c expressions (columns, INFO/FORMAT tags, TYPE, GT classes,
-`&`/`&&`, computed AC/AN/AF), convert.c's lazy tag checks, allele trimming (`-a`) with AC/AN recalculation, and
-`filter -S`. Found on the way, drafts only: bcftools query wraps positions past 2^31 (`kputw`), and `filter -S` on a
+`&`/`&&`, computed AC/AN/AF), convert.c's lazy tag checks, allele trimming (`-a`) with AC/AN recalculation,
+htslib's local-allele branch of `bcf_remove_allele_set` (LAA, Number=LA/LR/LG) and its count checks, and `filter -S`.
+`query` parses only the columns its format and filter need (`max_unpack`), so a gVCF block before a region overlaps it
+only when END or an INFO tag is printed or tested; every text VCF opened by name gets the contigs its index names
+(`vcf_hdr_read`); `sort` aborts like bcftools 1.25 on a position past 2^31 (row 22, bcftools#2043, fixed in develop). Found on the way, drafts only: bcftools query wraps positions past 2^31 (`kputw`), and `filter -S` on a
 record without GT writes the previous record's buffer or aborts (`findings/upstream/bcftools/`).
