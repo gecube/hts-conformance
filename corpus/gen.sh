@@ -185,6 +185,14 @@ for sx in M F; do
   "$S" index "$data/mp/synth_$sx.bam"
   print -r -- "synth_$sx"$'\t'"synth.fa" >> "$data/mp/pairs.txt"
 done
+# The same reference compressed with bgzip (with .fai and .gzi), as GenACGT accepts one: the two samples again with
+# it (synth_M_gz, synth_F_gz are the same BAMs; the manifest gives synth.fa.gz as their reference).
+"$root/oracle/prefix/bin/bgzip" -c -i -I "$data/mp/synth.fa.gz.gzi" "$data/mp/synth.fa" > "$data/mp/synth.fa.gz"
+"$S" faidx "$data/mp/synth.fa.gz"
+for sx in M F; do
+  clone "$data/mp/synth_$sx.bam" "$data/mp/synth_${sx}_gz.bam" && clone "$data/mp/synth_$sx.bam.bai" "$data/mp/synth_${sx}_gz.bam.bai"
+  print -r -- "synth_${sx}_gz"$'\t'"synth.fa.gz" >> "$data/mp/pairs.txt"
+done
 fi
 
 {
