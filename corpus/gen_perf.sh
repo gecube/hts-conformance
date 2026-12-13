@@ -1,7 +1,7 @@
 #!/bin/zsh
 # The performance set in corpus/perf (gitignored), for harness/bench.py --set perf: `corpus/gen.sh --perf`.
 #   ref.fa (+ .fai)        150 Mb random genome in five contigs and chrM (synth_perf.py ref)
-#   regions.txt            20,000 regions on it, for faidx -r
+#   regions.txt            200,000 regions on it, for faidx -r
 #   pe.bam                 PERF_PAIRS pairs (default 5M: 10M reads), as an aligner writes them (mates adjacent)
 #   sorted.bam (+ .bai)    the same, coordinate-sorted
 #   md.bam (+ .bai)        fixmate -m, then sorted: markdup's input
@@ -18,7 +18,7 @@ t0=$SECONDS
 rm -rf "$out" && mkdir -p "$out"
 python3 -I "$here/synth_perf.py" ref "$out/ref.fa" 1
 "$S" faidx "$out/ref.fa"
-python3 -I "$here/synth_perf.py" regions "$out/ref.fa" 20000 3 > "$out/regions.txt"
+python3 -I "$here/synth_perf.py" regions "$out/ref.fa" 200000 3 > "$out/regions.txt"
 python3 -I "$here/synth_perf.py" sam "$out/ref.fa" $pairs 2 | "$S" view -b -@4 --no-PG -o "$out/pe.bam" -
 "$S" sort -@8 -m 1G --no-PG -T "$out/sort" -o "$out/sorted.bam" "$out/pe.bam"
 "$S" index -@4 "$out/sorted.bam"

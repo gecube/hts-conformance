@@ -18,7 +18,7 @@ Any other samtools-compatible binary can be tested the same way with `--impl NAM
 | `corpus/gen.sh` | Builds the corpus in `corpus/data` (about 400 MB). It contains htslib's and samtools' own test files as BAM, both as given and sorted and indexed, synthetic BAMs (`synth.py`, up to 1M reads) and damaged files. |
 | `harness/diff.py` | Runs each case on the oracle and on the implementations and compares them. |
 | `spec/perf.tsv` | The performance contract: the benchmarks (slices 1-3, at `-@` 1, 4 and 8), their inputs, and each port's budget as a ratio to samtools (see Performance below). |
-| `corpus/gen.sh --perf` | Builds the performance set in `corpus/perf` (3.7 GB, about 2 minutes): 5M aligner-like read pairs (`synth_perf.py`) as written, sorted, markdup-ready, split by lane and as FASTQ, and a 150 Mb reference with 20,000 regions. |
+| `corpus/gen.sh --perf` | Builds the performance set in `corpus/perf` (3.7 GB, about 2 minutes): 5M aligner-like read pairs (`synth_perf.py`) as written, sorted, markdup-ready, split by lane and as FASTQ, and a 150 Mb reference with 200,000 regions. |
 | `harness/bench.py` | Runs `spec/perf.tsv` on the oracle and the ports, interleaved, and checks the budgets: wall time, CPU and peak RSS. It refuses to run on a busy machine. |
 | `PERFORMANCE.md` | The latest benchmark tables. |
 | `probes/` | Small readers over noodles and bíogo/hts that map what each library reads correctly against htslib (`findings/GAPS.md`). |
