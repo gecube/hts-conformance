@@ -159,17 +159,18 @@ Haplogroups' mitochondrion): mpileup alone (`-I`, `-q/-Q/-d`, `-B`, `-R` with `-
 `FORMAT/AD,FORMAT/DP`, `-B -C 50 -d 10000`) and the pipelines into call (`--gvcf 1,4,10` with a ploidy file and `-S`
 for a male and a female, `-v`, the panel's `-R ... | call | query`, `-mv -V indels` with `--ploidy GRCh38` or a ploidy
 file, `-m -v --ploidy 2`). Inputs (`mp`, 16): bcftools' own mpileup test BAMs with their references, and
-`corpus/synth_mp.py`'s sample, male and female, on a small genome with planted SNVs, MNPs and left-aligned indels,
+`corpus/synth_mp.py`'s sample, male and female, on a small genome (and both again with the reference bgzipped,
+`synth.fa.gz` with its `.fai` and `.gzi`) with planted SNVs, MNPs and left-aligned indels,
 haploid X outside a PAR and Y, chrM at 600x, low- and no-coverage stretches, two read groups, overlapping mates,
 adapter read-through, duplicates, secondary/supplementary/QC-failed records. GenACGT's helper files are written per run
 by the harness (`{gx_rg}`, `{gx_samples_m|f}`, `{gx_sm_m}`, `{gx_ploidy}`, `{gx_sites}`). The nine pipelines again as
 `fuse_*`: the oracle runs the pipe, a port its one-process `bcftools mpileup-call <mpileup args> -- <call args>`
-(`fuse_args`), and the exit codes are compared as one process gives them (`fuse_code`). 704 comparisons; the oracle
-against itself 704/704.
+(`fuse_args`), and the exit codes are compared as one process gives them (`fuse_code`). 820 comparisons; the oracle
+against itself 820/820.
 
 | Port | Slice 5 | Not matching |
 |---|---|---|
-| rs | 704/704, and 704/704 with `SAMTOOLS_RS_ACCEL=all` (NEON BAQ, the gVCF fast path in `mpileup-call`) | — |
+| rs | 820/820, and 820/820 with `SAMTOOLS_RS_ACCEL=all` (NEON BAQ, the gVCF fast path in `mpileup-call`) | — |
 | go | not ported | — |
 
 rs: `src/vcf/` `mpileup.rs` (options, samples, regions, the BAM index iterator, records), `plp.rs` (htslib's pileup
@@ -185,6 +186,11 @@ arm64's; elsewhere the port multiplies and adds separately, as gcc's x86-64 orac
 CI runs it). Reproduced on the way: indel lines carry the BQBZ/MQSBZ of the last SNP site with an alternate allele
 (bcf_call_combine only computes them for SNPs), and SEQ-less reads take their qualities from mplp_func's `_Q`
 placeholder tag.
+
+On x86-64 (the Linux CI) bcftools 1.25 itself computes BAQ differently from arm64: a read whose base qualities the
+overlapping-mate tweak set to 0 has alignment likelihood 0, probaln_glocal's `(int)(Pr1 + .499)` of +inf is INT_MIN
+there (cvttsd2si) and sam_prob_realn takes it for a failure, so that read keeps its qualities; on arm64 it saturates
+to INT_MAX and BAQ is applied. The port follows the CPU it is built for (samtools-rs 0ca47a7).
 
 ## Next
 
