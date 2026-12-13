@@ -16,8 +16,17 @@ $ bcftools filter -S . -e 'FMT/DP<10' nogt.vcf
 Assertion failed: (values != NULL), function bcf_update_format, file vcf.c, line 5888.
 ```
 
-With a record that has GT before it, the GT-less record comes out with a GT column built from that buffer.
+With a record before it whose genotypes were set, the GT-less record comes out with a GT column built from that buffer (here: a haploid missing GT for both samples, which the input never had):
+
+```
+$ cat nogt2.vcf   # the same header; a record with GT whose sample A fails, then the record above
+1	5	.	G	T	.	.	.	GT:DP	0/1:3	1/1:40
+1	10	.	G	T	.	.	.	DP	3	40
+$ bcftools filter -S . -e 'FMT/DP<10' nogt2.vcf | grep -v '^#' | cut -f2,9-
+5	GT:DP	./.:3	1/1:40
+10	GT:DP	.:3	.:40
+```
 
 A possible fix: return from `set_genotypes` when `ngts <= 0` (the record has no genotypes to set).
 
-Seen with bcftools 1.25 on macOS 27.0.1 arm64 (the synthetic VCF in our corpus, and the input above, from memory of the run: re-check before filing). develop was not checked. Not filed.
+Both inputs checked with bcftools 1.25 on macOS 27.0.1 arm64; develop was not built. Not filed.
