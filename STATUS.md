@@ -120,15 +120,17 @@ without an error).
 
 ## Slice 4: bcftools view, query, index, sort, concat, filter
 
-61 cases over 829 VCF/BCF inputs (every upstream htslib/bcftools test VCF/BCF the oracle reads, plus synthetic files from
-`corpus/synth_vcf.py`; indexed copies; concat pairs; damaged files), 33,935 comparisons. The oracle against itself:
-33,935/33,935. GenACGT's own bcftools calls (PipelineExport, ClinVar, Haplogroups, PharmCAT, PersonSplit, ExportSheet)
+67 cases over 830 VCF/BCF inputs (every upstream htslib/bcftools test VCF/BCF the oracle reads, plus synthetic files from
+`corpus/synth_vcf.py`; indexed copies; concat pairs; damaged files), 34,371 comparisons. The oracle against itself:
+34,371/34,371. Since 859bc05: the output type follows the file's extension as set_wmode has it (`bv_ext_*`: .bcf, .vcf,
+.vcf.gz/.bgz win over -O; a level is an error only for uncompressed BCF), and a #CHROM line ending in FORMAT with no
+sample is refused (`vcfbad/format_no_samples.vcf`); rs passes both, go has not been run against them yet. GenACGT's own bcftools calls (PipelineExport, ClinVar, Haplogroups, PharmCAT, PersonSplit, ExportSheet)
 come first; `mpileup`/`call` are slice 5; `convert --gvcf2vcf` and `consensus` are not in yet.
 
 | Port | Slice 4 | Not matching |
 |---|---|---|
-| go | 33,929/33,935 (the 6 others known: `spec/known.tsv`, rows 20–21) | — |
-| rs | 33,929/33,935 (the same 6 known) | — |
+| go | 33,929/33,935 (the 6 others known: `spec/known.tsv`, rows 20–21), before 859bc05 | — |
+| rs | 34,365/34,371 (the same 6 known) | — |
 
 Full run of slices 1–4 for both ports in one run (13 December, macOS): rs and go each 104,729/104,744, the 15 others
 known (9 in slice 3, 6 in slice 4); slice 1 19,577, slice 2 25,453, slice 3 25,770/25,779, slice 4 33,929/33,935.
@@ -150,7 +152,39 @@ only when END or an INFO tag is printed or tested; every text VCF opened by name
 (`vcf_hdr_read`); `sort` aborts like bcftools 1.25 on a position past 2^31 (row 22, bcftools#2043, fixed in develop). Found on the way and filed: bcftools#2629 (query wraps positions past 2^31, `kputw`) and bcftools#2630 (`filter -S` on a
 record without GT writes the previous record's buffer or aborts).
 
+## Slice 5: bcftools mpileup and call
+
+19 cases with GenACGT's own arguments (PipelineExport's gVCF and chip steps, ClinVar, AlphaMissense, PersonSplit's Y,
+Haplogroups' mitochondrion): mpileup alone (`-I`, `-q/-Q/-d`, `-B`, `-R` with `-G`, `-r`, `-a AD` and
+`FORMAT/AD,FORMAT/DP`, `-B -C 50 -d 10000`) and the pipelines into call (`--gvcf 1,4,10` with a ploidy file and `-S`
+for a male and a female, `-v`, the panel's `-R ... | call | query`, `-mv -V indels` with `--ploidy GRCh38` or a ploidy
+file, `-m -v --ploidy 2`). Inputs (`mp`, 16): bcftools' own mpileup test BAMs with their references, and
+`corpus/synth_mp.py`'s sample, male and female, on a small genome with planted SNVs, MNPs and left-aligned indels,
+haploid X outside a PAR and Y, chrM at 600x, low- and no-coverage stretches, two read groups, overlapping mates,
+adapter read-through, duplicates, secondary/supplementary/QC-failed records. GenACGT's helper files are written per run
+by the harness (`{gx_rg}`, `{gx_samples_m|f}`, `{gx_sm_m}`, `{gx_ploidy}`, `{gx_sites}`). 498 comparisons; the oracle
+against itself 498/498.
+
+| Port | Slice 5 | Not matching |
+|---|---|---|
+| rs | 498/498 | — |
+| go | not ported | — |
+
+rs: `src/vcf/` `mpileup.rs` (options, samples, regions, the BAM index iterator, records), `plp.rs` (htslib's pileup
+engine with the overlapping-mate quality tweak and the depth cut), `baq.rs` (probaln_glocal, sam_prob_realn,
+sam_cap_mapq and the partial-BAQ rules), `b2b.rs`/`b2b_indel.rs` (errmod, the SNP and classic indel models, the
+Mann-Whitney bias scores, VDB, SGB, find_STR), and `call.rs`/`mcall.rs`/`gvcf.rs`/`ploidy.rs` (the multiallelic caller,
+gVCF blocks, ploidy files and presets, `-C alleles -T`). Floating point is the oracle's bit for bit: C's float and double
+types kept, every fused multiply-add taken from the disassembled oracle objects (clang fuses `a*b+c` within one
+expression only; Rust never fuses on its own), libm's `log`/`exp`, and `__exp10` where clang turned `pow(10, x)` into it
+(one ulp apart from `pow` at PL 4). Checked beyond the cases: mcall's internal likelihoods and QUAL bits on 6.8M records
+against the oracle's own `mcall.o`, BAQ (q and state) on 200,000 reads against libhts. The fused sites are Apple
+arm64's; elsewhere the port multiplies and adds separately, as gcc's x86-64 oracle in CI does (unverified there until
+CI runs it). Reproduced on the way: indel lines carry the BQBZ/MQSBZ of the last SNP site with an alternate allele
+(bcf_call_combine only computes them for SNPs), and SEQ-less reads take their qualities from mplp_func's `_Q`
+placeholder tag.
+
 ## Next
 
-Slice 5: `mpileup`/`call` (bit-exact floating point: FMA and `log` must match clang's on each platform). Then CRAM
-and minibwa.
+Speed in mpileup/call with the output unchanged (NEON BAQ, a fast path for reference-only positions, mpileup and call
+in one process), go slice 5, then CRAM and minibwa.

@@ -92,15 +92,17 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 to 4 pass in both ports: 104,744 comparisons on macOS (13 December 2026), 15 of them known differences where
-samtools or bcftools themselves misbehave (`spec/known.tsv`). CI runs every slice on macOS and Linux.
+Slices 1 to 5 pass in the Rust port: 105,678 comparisons on macOS (13 December 2026), 15 of them known differences where
+samtools or bcftools themselves misbehave (`spec/known.tsv`); the Go port passes slices 1 to 4. CI runs every slice on
+macOS and Linux.
 
 - Slice 1: `view`, `index`, `idxstats`, `flagstat`, `quickcheck`.
 - Slice 2: `sort`, `merge`, `cat`, `reheader`, `faidx`, and `view -N`/`-e`/`@PG`.
 - Slice 3: `collate`, `fixmate`, `markdup`, `fastq`/`fasta`, `import`.
 - Slice 4: bcftools `view`, `query`, `index`, `sort`, `concat`, `filter` (a `bcftools` binary next to `samtools`).
+- Slice 5: bcftools `mpileup` and `call` with GenACGT's arguments (Rust port).
 
-Next comes slice 5 (`mpileup`/`call`), then CRAM and minibwa. Details are in `STATUS.md`; speed against samtools, with
+Next: speed in mpileup/call with the output unchanged, the Go port's slice 5, then CRAM and minibwa. Details are in `STATUS.md`; speed against samtools, with
 per-command budgets, in `PERFORMANCE.md`.
 
 Found along the way and filed upstream:
