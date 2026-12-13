@@ -90,7 +90,3 @@ bq_site	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 20: bcftools quer
 bfilter_S_dp	vcf/vcf_synth_v44.vcf	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
 bfilter_S_dp	vcfidx/vcfidx_synth_v44.bcf	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
 bfilter_S_dp	vcfidx/vcfidx_synth_v44.vcf.gz	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
-bsort	vcf/vcf_up__bcftools-1.25__test__view64bit.3.vcf	row 22: bcftools 1.25 sort aborts (assertion in buf_push) on positions past 2^31; bcftools#2043, fixed in develop
-bsort	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 22: bcftools 1.25 sort aborts (assertion in buf_push) on positions past 2^31; bcftools#2043, fixed in develop
-bsort_Oz	vcf/vcf_up__bcftools-1.25__test__view64bit.3.vcf	row 22: bcftools 1.25 sort aborts (assertion in buf_push) on positions past 2^31; bcftools#2043, fixed in develop
-bsort_Oz	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 22: bcftools 1.25 sort aborts (assertion in buf_push) on positions past 2^31; bcftools#2043, fixed in develop
