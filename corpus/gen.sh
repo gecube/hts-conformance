@@ -9,6 +9,7 @@
 #   fastq/   FASTQ for import (synth_fq.py, and samtools' own test FASTQ)
 # `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus;
 # `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
+# `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -159,6 +160,31 @@ print -n "not a vcf file" > "$data/vcfbad/text.vcf"
 { head -c 4000 "$data/vcf/synth_ms.vcf"; print; } > "$data/vcfbad/cut_line.vcf"
 fi
 
+# Slice 5: bcftools mpileup and call. mp/: each BAM (sorted, indexed) with the reference it was aligned to, which the
+# manifest gives as path2 ({ref}): bcftools' own mpileup test data (1000 Genomes reads, indels, IUPAC codes in the
+# reference, bias tests) with their FASTA, and synth_mp.py's sample (male and female) on its own small genome.
+# pairs.txt lists NAME<TAB>FASTA.
+if [[ $part == all || $part == slice5 ]]; then
+rm -rf "$data/mp" && mkdir -p "$data/mp"
+T=$src/bcftools-1.25/test/mpileup
+for pair in mpileup.1:mpileup.ref.fa mpileup.2:mpileup.ref.fa mpileup.3:mpileup.ref.fa mpileup.4:mpileup.ref.fa \
+            indel-AD.1:indel-AD.1.fa indel-AD.2:indel-AD.2.fa iupac:iupac.fa mpileup-SCR:mpileup-SCR.fa \
+            mpileup-filter:mpileup-SCR.fa mwu-biasZ.1:mwu-biasZ.1.fa annot-NMBZ.1:annot-NMBZ.1.fa \
+            annot-NMBZ.2:annot-NMBZ.2.fa annot-NMBZ.3.1:annot-NMBZ.3.fa annot-NMBZ.3.2:annot-NMBZ.3.fa; do
+  n=${pair%%:*} fa=${pair#*:}
+  f=$T/$n.bam; [[ -f $f ]] || f=$T/$n.sam
+  "$S" sort --no-PG -o "$data/mp/$n.bam" "$f" && "$S" index "$data/mp/$n.bam"
+  [[ -f $data/mp/$fa ]] || { clone "$T/$fa" "$data/mp/$fa" && "$S" faidx "$data/mp/$fa"; }
+  print -r -- "$n"$'\t'"$fa" >> "$data/mp/pairs.txt"
+done
+python3 -I "$here/synth_mp.py" ref "$data/mp/synth.fa" && "$S" faidx "$data/mp/synth.fa"
+for sx in M F; do
+  python3 -I "$here/synth_mp.py" sam "$data/mp/synth.fa" $sx | "$S" sort --no-PG -o "$data/mp/synth_$sx.bam" -
+  "$S" index "$data/mp/synth_$sx.bam"
+  print -r -- "synth_$sx"$'\t'"synth.fa" >> "$data/mp/pairs.txt"
+done
+fi
+
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
   for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0\t'; done
@@ -180,6 +206,9 @@ fi
   for f in $data/vcfidx/*.(vcf.gz|bcf)(N); do print -r -- "vcfidx_${f:t}"$'\t'"$f"$'\tvcfidx\t1\t'; done
   for f in $data/vcfpair/*.1.vcf.gz(N); do print -r -- "vcfpair_${${f:t}%.1.vcf.gz}"$'\t'"$f"$'\tvcfpair\t1\t'"${f%.1.vcf.gz}.2.vcf.gz"; done
   for f in $data/vcfbad/*(N); do print -r -- "vcfbad_${f:t}"$'\t'"$f"$'\tvcfbad\t0\t'; done
+  if [[ -f $data/mp/pairs.txt ]]; then
+    while IFS=$'\t' read -r n fa; do print -r -- "mp_$n"$'\t'"$data/mp/$n.bam"$'\tmp\t1\t'"$data/mp/$fa"; done < "$data/mp/pairs.txt"
+  fi
   print -r -- "fqp_slash_short"$'\t'"$data/fastq/slash_R1.fq"$'\tfqpair\t0\t'"$data/fastq/short_R2.fq"
 } > "$data/manifest.tsv"
 print "corpus: $(($(wc -l < $data/manifest.tsv) - 1)) files, $(du -sh $data | cut -f1)"

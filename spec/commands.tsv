@@ -276,3 +276,26 @@ bconcat_f_Ob	4	vcfpair	stdout_vcf	bcftools concat --no-version -f {flist} -Ob
 bconcat_naive	4	vcfpair	files	bcftools concat --no-version --naive {in} {in2} -o {o:naive.vcf.gz}
 bindex_o	4	vcfidx	files	bcftools index -o {o:out.csi} {in}
 bindex_m	4	vcfidx	copy_idx	bcftools index -f -m 12 {in}
+# Slice 5: bcftools mpileup and call with GenACGT's arguments (GenACGTKit: PipelineExport's gVCF and chip steps,
+# ClinVar, AlphaMissense, PersonSplit's Y, Haplogroups' mitochondrion). Input set mp: a BAM with its reference as
+# {ref} (mpsynth: the synthetic male and female only). {gx_rg}, {gx_samples_m}, {gx_samples_f}, {gx_ploidy} and
+# {gx_sites} are the files GenACGT writes for them (read groups to one sample, its sex, ploidy, -R sites).
+mp_I	5	mp	stdout	bcftools mpileup --no-version -f {ref} -I -a FORMAT/AD,FORMAT/DP -Ov {in}
+mp_I_q20	5	mp	stdout	bcftools mpileup --no-version -f {ref} -q 20 -Q 20 -d 500 -I -a FORMAT/AD,FORMAT/DP -Ov {in}
+mp_I_B	5	mp	stdout	bcftools mpileup --no-version -f {ref} -B -I -a FORMAT/AD,FORMAT/DP -Ov {in}
+mp_I_R_G	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -G {gx_rg} -q 20 -Q 20 -d 500 -I -a FORMAT/AD,FORMAT/DP -Ov {in}
+mp_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ov {in}
+mp	5	mp	stdout	bcftools mpileup --no-version -f {ref} -Ov {in}
+mp_gx	5	mp	stdout	bcftools mpileup --no-version -f {ref} -r {region} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ov {in}
+mp_R	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ov {in}
+mp_mt	5	mp	stdout	bcftools mpileup --no-version -B -C 50 -d 10000 -q 20 -Q 20 -a FORMAT/AD -f {ref} -Ov {in}
+mp_Ou	5	mp	stdout_vcf	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ou {in}
+call_gvcf_m	5	mp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+call_gvcf_f	5	mp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_f} -Oz -o {o:piece.vcf.gz}
+call_gvcf_r	5	mpsynth	files	bcftools mpileup --no-version -f {ref} -r {region} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+call_v_m	5	mp	stdout	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m -v --ploidy-file {gx_ploidy} -S {gx_samples_m} -Ov
+call_panel	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -G {gx_rg} -q 20 -Q 20 -d 500 -I -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --ploidy-file {gx_ploidy} -S {gx_samples_f} -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+call_clinvar	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -m -Ov
+call_am	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy GRCh38 -Ov
+call_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy-file {gx_ploidy} -S {gx_samples_m} -Ov
+call_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov

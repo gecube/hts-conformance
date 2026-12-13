@@ -108,6 +108,10 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] in ("vcf", "vcfidx", "vcfsynth")]
     if sel == "vcfevery":
         return [m for m in manifest if m["kind"] in ("vcf", "vcfidx", "vcfsynth", "vcfbad")]
+    if sel == "mp":  # slice 5: a BAM with its reference (path2, {ref})
+        return [m for m in manifest if m["kind"] == "mp"]
+    if sel == "mpsynth":  # the synthetic sample (male and female) only
+        return [m for m in manifest if m["kind"] == "mp" and m["name"].startswith("mp_synth_")]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":
@@ -245,7 +249,8 @@ def run(binary, args, m, work, timeout, shared, copy):
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
             "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", ""),
             "{reg2}": shared.get("reg2", ""), "{reg3}": shared.get("reg3", ""), "{regbed}": shared.get("regbed", ""),
-            "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", "")}
+            "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", ""), "{ref}": m.get("path2", "")}
+    subs.update({k: v for k, v in shared.items() if k.startswith("{gx_")})
     # A pipeline: stages split on a bare "|"; every stage runs the implementation under test.
     stages = [[]]
     for a in shlex.split(args):
@@ -571,6 +576,38 @@ def make_shared(args, m, tmp):
         shared["samples"] = os.path.join(tmp, "samples.txt")
         with open(shared["samples"], "w") as f:
             f.write("".join(s + "\n" for s in r.stdout.splitlines()[::2]))
+    if "{gx_" in args:
+        # The files GenACGT writes for mpileup and call (PipelineExport, MicroarrayExport.ploidyFile): -G maps every read
+        # group of the input (by its path, as given to mpileup) to one sample; -S gives that sample's sex; the ploidy file
+        # makes X haploid in males outside a pseudo-autosomal start (the first 10 kb here: the synthetic genome's PAR),
+        # Y haploid in males and absent in females, the mitochondrion haploid; -R sites are covered positions.
+        sq = subprocess.run([ORACLE, "view", "-H", m["path"]], capture_output=True, text=True).stdout
+        contigs = []
+        for line in sq.splitlines():
+            if line.startswith("@SQ"):
+                f = dict(x.split(":", 1) for x in line.split("\t")[1:] if ":" in x)
+                contigs.append((f.get("SN", ""), int(f.get("LN", "0"))))
+        names = {n for n, _ in contigs}
+        ploidy = []
+        for n, ln in contigs:
+            if n in ("chrX", "X"):
+                ploidy.append(f"{n}\t{10001 if ln > 10000 else 1}\t{ln}\tM\t1")
+            elif n in ("chrY", "Y"):
+                ploidy += [f"{n}\t1\t{ln}\tM\t1", f"{n}\t1\t{ln}\tF\t0"]
+            elif n in ("chrM", "MT"):
+                ploidy += [f"{n}\t1\t{ln}\tM\t1", f"{n}\t1\t{ln}\tF\t1"]
+        ploidy += ["*\t*\t*\tM\t2", "*\t*\t*\tF\t2"]
+        files = {"{gx_rg}": ("rg.txt", f"*\t{m['path']}\tGX\n"), "{gx_samples_m}": ("samples_m.txt", "GX\tM\n"),
+                 "{gx_samples_f}": ("samples_f.txt", "GX\tF\n"), "{gx_ploidy}": ("ploidy.txt", "\n".join(ploidy) + "\n")}
+        if "{gx_sites}" in args:  # every k-th covered position (at most about 4,000), in the file's order
+            d = subprocess.run([ORACLE, "depth", m["path"]], capture_output=True, text=True).stdout.splitlines()
+            step = max(1, len(d) // 4000)
+            pos = [l.split("\t")[:2] for l in d[::step]]
+            files["{gx_sites}"] = ("sites.tsv", "".join(f"{c}\t{p}\n" for c, p in pos if c in names))
+        for k, (fn, text) in files.items():
+            shared[k] = os.path.join(tmp, fn)
+            with open(shared[k], "w") as f:
+                f.write(text)
     if "{flist}" in args:  # concat -f: the two halves
         shared["flist"] = os.path.join(tmp, "files.txt")
         with open(shared["flist"], "w") as f:
