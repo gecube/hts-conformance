@@ -23,10 +23,20 @@
 #!input regions  perf=regions.txt        ci=gen:regions
 #!input fq1      perf=r1.fq.gz           ci=gen:fastq1
 #!input fq2      perf=r2.fq.gz           ci=gen:fastq2
+# VCF inputs (corpus/gen.sh --perf-vcf, under corpus/perf/vcf): perf set only, so the CI run leaves those rows out.
+#!input gvcf     perf=vcf/genome.g.vcf.gz
+#!input vparts   perf=vcf/parts.txt
+#!input nonref   perf=vcf/nonref.u.bcf
+#!input calls    perf=vcf/variants.vcf.gz
+#!input callsbcf perf=vcf/variants.bcf
+#!input vunsorted perf=vcf/unsorted.vcf.gz
+#!input sites    perf=vcf/sites.tsv
+#!input spans    perf=vcf/spans.tsv
 #
 # Columns: id, slice, threads (1 = no -@, one thread; N > 1 = -@ N; - = the command takes no -@), the budget override
-# for this row (port:metric=value;..., or -), and the command. {t} is the -@ option, {out} a path in the temporary
-# directory, {tmp} a temporary-file prefix there, {name} an input above. Standard output goes to /dev/null.
+# for this row (port:metric=value;..., or -), and the command. {t} is the -@ option ({T}: bcftools' --threads), {out}
+# a path in the temporary directory, {tmp} a temporary-file prefix there, {name} an input above. A command that starts
+# with `bcftools` runs the bcftools next to each samtools. Standard output goes to /dev/null.
 id	slice	threads	budget	command
 view_sam	1	1,4,8	-	view -h --no-PG {t} {sorted}
 view_bam	1	1,4,8	-	view -b --no-PG {t} -o {out}.bam {sorted}
@@ -51,3 +61,23 @@ markdup	3	1,4,8	-	markdup {t} --no-PG {md} {out}.bam
 markdup_optical	3	1,4	-	markdup -S -d 100 {t} -T {tmp} --no-PG {md} {out}.bam
 fastq	3	1,4,8	-	fastq -n -F 0x900 {t} -c 1 -1 {out}.1.fq.gz -2 {out}.2.fq.gz -0 /dev/null -s /dev/null {pe}
 import	3	1,4,8	-	import -1 {fq1} -2 {fq2} -O bam {t} --no-PG -o {out}.bam
+# Slice 4: bcftools as GenACGT runs it on a whole-genome gVCF (6.3M records) and its call set: concat of per-contig
+# pieces, index, the reference-block filter and -a -v that make the call set, -T on ClinVar-like sites, -R spans,
+# query, filter -S; plus plain VCF/BCF reading and writing and sort.
+bconcat_naive	4	-	-	bcftools concat --no-version --naive -f {vparts} -Oz -o {out}.vcf.gz
+bconcat	4	1,4	-	bcftools concat --no-version {T} -f {vparts} -Oz -o {out}.vcf.gz
+bindex_t	4	-	-	bcftools index -t -o {out}.tbi {gvcf}
+bindex_csi	4	-	-	bcftools index -o {out}.csi {callsbcf}
+bindex_n	4	-	-	bcftools index -n {gvcf}
+bview_noref	4	1,4	-	bcftools view --no-version {T} -e 'ALT="<*>"' -Ou {gvcf}
+bview_a_v	4	1,4	-	bcftools view --no-version {T} -a -v snps,indels,mnps,other -Oz -o {out}.vcf.gz {nonref}
+bview_vcf	4	1,4	-	bcftools view --no-version {T} {gvcf}
+bview_bcf	4	-	-	bcftools view --no-version {callsbcf}
+bview_Ob	4	1,4	-	bcftools view --no-version {T} -Ob -o {out}.bcf {gvcf}
+bview_T	4	-	-	bcftools view --no-version -T {sites} -Ov {calls}
+bview_R	4	-	-	bcftools view --no-version -R {spans} -Ou {gvcf}
+bview_i	4	-	-	bcftools view --no-version -i 'QUAL>30 && FMT/DP>10' -Ou {calls}
+bquery	4	-	-	bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n' {calls}
+bquery_gvcf	4	-	-	bcftools query -f '%CHROM:%POS\t%ALT\t%INFO/END\n' {gvcf}
+bfilter_S	4	-	-	bcftools filter --no-version -S . -e 'FMT/DP<10' -Ov {calls}
+bsort	4	-	-	bcftools sort -T {tmp} -Oz -o {out}.vcf.gz {vunsorted}

@@ -7,6 +7,7 @@
 #   md.bam (+ .bai)        fixmate -m, then sorted: markdup's input
 #   lanes.L1/L2.bam        sorted.bam split by read group: merge's and cat's inputs
 #   r1.fq.gz, r2.fq.gz     the pairs as FASTQ (BGZF), import's input
+#   vcf/                   the VCF part (gen_perf_vcf.sh): a whole-genome gVCF and its call set, for bcftools
 # Everything is made by the oracle; synth_perf.py is deterministic, so the set is the same on every machine.
 set -euo pipefail
 here=${0:A:h}
@@ -26,5 +27,6 @@ python3 -I "$here/synth_perf.py" sam "$out/ref.fa" $pairs 2 | "$S" view -b -@4 -
 "$S" index -@4 "$out/md.bam"
 for l in L1 L2; do "$S" view -b -@4 --no-PG -r $l -o "$out/lanes.$l.bam" "$out/sorted.bam"; done
 "$S" fastq -n -@4 -c 6 -1 "$out/r1.fq.gz" -2 "$out/r2.fq.gz" -0 /dev/null -s /dev/null "$out/pe.bam" 2>/dev/null
+"$here/gen_perf_vcf.sh"
 print "perf set: $(du -sh "$out" | cut -f1) in $((SECONDS - t0)) s ($pairs pairs)"
 ls -l "$out"

@@ -12,7 +12,9 @@ PERFORMANCE.md.
 A run needs an idle machine: it refuses to start while the 1-minute load average is above --max-load or a heavy
 process runs (the harness, cargo/rustc, go builds, swift, make, another samtools), and waits (then reruns) a row that
 such a process overlapped. With HTS_BENCH_LOCK set, the file named there is held while benchmarking, so other work
-that honours it can wait; it is released at exit and between rows after --lock-max seconds.
+that honours it can wait; it is released at exit and between rows after --lock-max seconds. --tolerate REGEX names
+busy processes that are not ours to stop (a system daemon stuck on one core): they do not count as heavy, and the
+result records them with their CPU at the start, next to --max-load.
 
 Status per port and row: ok (within budget), short (samtools took less than min_wall: only RSS is checked), gap (over
 budget, but within --regress of the recorded baseline, spec/perf-baseline-<set>-<platform>.json), over (over budget,
@@ -46,6 +48,7 @@ BIN = {"c": os.path.join(ROOT, "oracle/prefix/bin/samtools"),
 HEAVY = re.compile(r"harness/diff\.py|harness/bench\.py|\bcargo\b|\brustc\b|\bgo (build|test|vet|run)\b|/compile |"
                    r"/link |swift-frontend|swift-build|\bmake\b|\bclang\b|\bld\b|samtools|bcftools|synth\w*\.py|\bbgzip\b")
 MIB = 2 ** 20
+TOLERATE = None  # --tolerate: compiled regular expression, or None
 RSS_UNIT = 1 if sys.platform == "darwin" else 1024  # ru_maxrss: bytes on macOS, KiB on Linux
 
 
@@ -62,7 +65,7 @@ def parse_spec(path, set_name):
                 options[k] = float(v)
         elif line.startswith("#!input"):
             _, name, *kv = line.split()
-            inputs[name] = dict(x.split("=", 1) for x in kv)[set_name]
+            inputs[name] = dict(x.split("=", 1) for x in kv).get(set_name)  # None: not in this set
         elif line and not line.startswith("#") and not line.startswith("id\t"):
             rid, sl, threads, override, command = line.split("\t")
             rows.append({"id": rid, "slice": int(sl), "command": command,
@@ -119,7 +122,11 @@ def foreign_heavy():
         mine.add(p)
         p = parent.get(p, 1)
     return [(pid, cmd[:100]) for pid, ppid, cpu, cmd in procs
-            if pid not in mine and (HEAVY.search(cmd) or cpu > 80)]
+            if pid not in mine and (HEAVY.search(cmd) or (cpu > 80 and not tolerated(cmd)))]
+
+
+def tolerated(cmd):
+    return TOLERATE is not None and TOLERATE.search(cmd) is not None and not HEAVY.search(cmd)
 
 
 def load1():
@@ -220,13 +227,25 @@ def resolve_inputs(inputs, set_dir, tmp):
     return out
 
 
+def exe_for(row, impl):
+    """samtools, or for a row that starts with `bcftools` the bcftools next to it (the oracle's, the port's)."""
+    if row["command"].split(None, 1)[0] == "bcftools":
+        return os.path.join(os.path.dirname(BIN[impl]), "bcftools")
+    return BIN[impl]
+
+
 def argv_for(row, threads, impl, files, tmp):
     t = f"-@ {threads}" if threads and threads > 1 else ""
+    tt = f"--threads {threads}" if threads and threads > 1 else ""  # bcftools' spelling
     work = os.path.join(tmp, f"{impl}.{row['id']}")
-    cmd = row["command"].replace("{t}", t).replace("{out}", work + ".out").replace("{tmp}", work + ".tmp")
+    cmd = row["command"].replace("{t}", t).replace("{T}", tt).replace("{out}", work + ".out") \
+        .replace("{tmp}", work + ".tmp")
     for name, val in files.items():
         cmd = cmd.replace("{" + name + "}", shlex.quote(val))
-    return [BIN[impl]] + shlex.split(cmd), work
+    argv = shlex.split(cmd)
+    if argv[0] == "bcftools":
+        argv = argv[1:]
+    return [exe_for(row, impl)] + argv, work
 
 
 def warm(paths):
@@ -312,7 +331,10 @@ def md_table(result):
     set_name = result["set"]
     lines = [f"Set `{set_name}`, {result['date']}, {result['machine'].get('chip', '')} "
              f"({result['machine'].get('model', '')}, {result['machine']['cpus']} CPUs), {result['machine']['os']}; "
-             f"median of {result['reps']}, load average at start {result['load_start']:.1f}.", "",
+             f"median of {result['reps']}, load average at start {result['load_start']:.1f}"
+             + (f" (max {result['max_load']:g})" if "max_load" in result else "")
+             + "".join(f"; busy process ignored (--tolerate): `{t['command']}` at {t['cpu']:.0f}% CPU"
+                       for t in result.get("tolerated", [])) + ".", "",
              "| row | -@ | samtools wall / cpu / rss | " + " | ".join(
                  f"{i} wall / cpu / rss | {i}" for i in result["impls"] if i != "c") + " |",
              "|---|---|---|" + "---|---|" * (len(result["impls"]) - 1)]
@@ -357,6 +379,7 @@ def main():
     ap.add_argument("--wait", type=float, default=0, help="seconds to wait for an idle machine at the start")
     ap.add_argument("--row-wait", type=float, default=900, help="seconds to wait for an idle machine before a row")
     ap.add_argument("--force", action="store_true", help="run on a busy machine; the result is marked invalid")
+    ap.add_argument("--tolerate", default="", help="regular expression on command lines of busy processes to ignore")
     ap.add_argument("--slack", type=float, default=1.0, help="multiplies budgets and baselines (CI: 1.5)")
     ap.add_argument("--regress", type=float, default=0.10, help="allowed growth over the baseline ratio")
     ap.add_argument("--lock-max", type=float, default=1500)
@@ -367,8 +390,11 @@ def main():
     args = ap.parse_args()
 
     budgets, opts, inputs, rows = parse_spec(SPEC, args.set)
+    absent = {k for k, v in inputs.items() if v is None}  # rows that need an input this set lacks are left out
+    inputs = {k: v for k, v in inputs.items() if v is not None}
     rows = [r for r in rows if re.search(args.case, r["id"])
-            and (not args.slice or str(r["slice"]) in args.slice.split(","))]
+            and (not args.slice or str(r["slice"]) in args.slice.split(","))
+            and not any("{" + k + "}" in r["command"] for k in absent)]
     keep = {int(t) for t in args.threads.split(",")} if args.threads else None
     plan = [(r, t) for r in rows for t in r["threads"] if keep is None or t is None or t in keep]
     impls = ["c"] + [i for i in args.impl.split(",") if i]
@@ -377,13 +403,16 @@ def main():
             print(r["id"], t or "-", r["command"])
         return 0
     for i in impls:
-        if not os.access(BIN[i], os.X_OK):
-            raise SystemExit(f"{i}: no binary at {BIN[i]}")
+        for b in {exe_for(r, i) for r, _ in plan}:
+            if not os.access(b, os.X_OK):
+                raise SystemExit(f"{i}: no binary at {b}")
     set_dir = SETS[args.set]
     base_path = os.path.join(ROOT, f"spec/perf-baseline-{args.set}-{platform_key()}.json")
     baseline = json.load(open(base_path)) if os.path.exists(base_path) else {"results": {}}
     lock = Lock(os.environ.get("HTS_BENCH_LOCK"), args.lock_max)
 
+    global TOLERATE
+    TOLERATE = re.compile(args.tolerate) if args.tolerate else None
     invalid = False
     if args.force:
         invalid = not idle(args.max_load)[0]
@@ -395,7 +424,11 @@ def main():
     load_start = load1()
     result = {"set": args.set, "date": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
               "machine": machine_info(), "load_start": load_start, "reps": args.reps, "impls": impls,
-              "invalid": invalid, "rows": []}
+              "invalid": invalid, "max_load": args.max_load, "rows": []}
+    if TOLERATE is not None:
+        result["tolerate"] = args.tolerate
+        result["tolerated"] = [{"command": os.path.basename(cmd.split()[0]), "cpu": cpu}
+                               for _, _, cpu, cmd in processes() if tolerated(cmd)]
     env = dict(os.environ)
     failed = False
     with tempfile.TemporaryDirectory(prefix="bench-", dir=os.environ.get("HTS_BENCH_TMP")) as tmp:
