@@ -127,6 +127,8 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] in ("cram", "crammp") and m["indexed"] and m["path2"]]
     if sel == "crammp":  # slice 5's BAMs as CRAM, with their reference
         return [m for m in manifest if m["kind"] == "crammp"]
+    if sel in ("crampe", "crammd"):  # slice 3's pe/ and md/ BAMs as CRAM without a reference
+        return [m for m in manifest if m["kind"] == sel]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":

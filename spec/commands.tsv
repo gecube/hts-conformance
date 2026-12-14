@@ -318,7 +318,8 @@ fuse_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -
 fuse_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
 # Slice 6: CRAM input (GenACGT reads lab CRAMs: collate | fastq to align again, view, index, mpileup).
 #   inputs:  cram (each CRAM with the reference it was written against, {ref}), cramself (CRAMs that decode without a
-#            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM)
+#            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM),
+#            crampe, crammd (slice 3's pe and md BAMs as CRAM without a reference)
 #   compare: copy_crai  {in} is a private copy; the {in}.crai it writes must be byte-identical
 cram_view_h	6	cram	stdout	view -h --no-PG -T {ref} {in}
 cram_view	6	cram	stdout	view -T {ref} {in}
@@ -340,4 +341,12 @@ cram_mp	6	crammp	stdout	bcftools mpileup --no-version -f {ref} -Ov {in}
 cram_mp_y	6	crammp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ov {in}
 cram_call_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
 cram_call_v_m	6	crammp	stdout	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m -v --ploidy-file {gx_ploidy} -S {gx_samples_m} -Ov
+cram_sort	6	cram	out_bam	sort --no-PG --reference {ref} -o {out} {in}
+cram_sort_n	6	cram	out_bam	sort -n --no-PG --reference {ref} -o {out} {in}
+cram_sort_pe	6	crampe	out_bam	sort -@ 4 --no-PG -o {out} {in}
+cram_fixmate	6	cram	out_bam	fixmate -m --no-PG --reference {ref} {in} {out}
+cram_fixmate_genacgt	6	crampe	stdout_bam	fixmate -m -u - - <{in}
+cram_markdup	6	crammd	out_bam	markdup --no-PG {in} {out}
+cram_markdup_genacgt	6	crammd	files	markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
+cram_markdup_pipe	6	crampe	files	fixmate -m -u - - <{in} | sort -u --no-PG - | markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
 fuse_cram_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}

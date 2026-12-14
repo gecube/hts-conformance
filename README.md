@@ -105,8 +105,9 @@ macOS and Linux.
 - Slice 4: bcftools `view`, `query`, `index`, `sort`, `concat`, `filter` (a `bcftools` binary next to `samtools`).
 - Slice 5: bcftools `mpileup` and `call` with GenACGT's arguments (Rust port).
 - Slice 6 (spec and corpus only so far): CRAM input. htslib's own CRAM test files written as CRAM 2.1, 3.0 and 3.1
-  (profiles, several slices and containers, embed_ref, no_ref, multi-ref), slice 5's BAMs as CRAM; `view`, `index`,
-  `idxstats`, `flagstat`, `quickcheck`, `collate | fastq` as GenACGT unpacks a lab's CRAM, and `mpileup`/`call`.
+  (profiles, several slices and containers, embed_ref, no_ref, multi-ref), slice 3's and slice 5's BAMs as CRAM; `view`,
+  `index`, `idxstats`, `flagstat`, `quickcheck`, `collate | fastq` as GenACGT unpacks a lab's CRAM, `sort`, `fixmate`,
+  `markdup`, and `mpileup`/`call`.
 
 Next: CRAM input in the Rust port (slice 6), the Go port's slice 5, then minibwa. Details are in `STATUS.md`; speed against samtools, with
 per-command budgets, in `PERFORMANCE.md`.

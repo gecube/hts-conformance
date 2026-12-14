@@ -10,7 +10,7 @@
 # `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus;
 # `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
-# `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/ and pe/).
+# `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -201,17 +201,18 @@ fi
 #   3.1 archive (ce#1000 also fast and small), 3.0 with seqs_per_slice=7 slices_per_container=5 (several slices and
 #   containers), 3.0 with embed_ref=1 and with no_ref=1; htslib's multi-ref data (test.pl fake_multi_ref_data) with
 #   seqs_per_slice=100 no_ref=1 and each multi_seq_per_slice; pe/small.bam without a reference (no_ref=1) in 3.0 and 3.1.
+#   crampe, crammd: slice 3's pe/ and md/ BAMs as CRAM 3.1 without a reference (perefs.txt, mdrefs.txt).
 #   Each CRAM the oracle can index has its .crai. cramrefs.txt lists NAME<TAB>CRAM<TAB>REFERENCE ("-": none needed).
 # crammp: slice 5's BAMs with their references as CRAM 3.0 and 3.1, indexed (the _gz ones decode with synth.fa.gz).
 if [[ $part == all || $part == slice6 ]]; then
 rm -rf "$data/cram" && mkdir -p "$data/cram"
 T=$src/htslib-1.25/test
-cr() {  # cr NAME IN REF OPTIONS: one CRAM, its .crai where the oracle indexes it, a line in cramrefs.txt
-  local n=$1 in=$2 ref=$3 opts=$4 out=$data/cram/$1.cram
+cr() {  # cr NAME IN REF OPTIONS [LIST]: one CRAM, its .crai where the oracle indexes it, a line in LIST.txt (cramrefs)
+  local n=$1 in=$2 ref=$3 opts=$4 out=$data/cram/$1.cram l=${5:-cramrefs}
   local -a t=(); [[ $ref == - ]] || t=(-T "$ref")
   "$S" view --no-PG $t -O "cram,$opts" -o "$out" "$in" 2>/dev/null || { rm -f "$out"; return 0; }
   "$S" index "$out" 2>/dev/null || rm -f "$out.crai"
-  print -r -- "$n"$'\t'"$out"$'\t'"$ref" >> "$data/cram/cramrefs.txt"
+  print -r -- "$n"$'\t'"$out"$'\t'"$ref" >> "$data/cram/$l.txt"
 }
 for f in $T/*\#*.sam; do
   b=${f:t:r} x=${f:t:r}; x=${x%%\#*}
@@ -237,6 +238,9 @@ for p in fast small; do cr "ce#1000.v31$p" "$T/ce#1000.sam" "$data/cram/ce.fa" "
 for mf in -1 0 1; do cr "multi_ref.mf${mf/-/m}" "$data/cram/multi_ref.sam" - "seqs_per_slice=100,no_ref=1,multi_seq_per_slice=$mf"; done
 rm -f "$data/cram/multi_ref.sam"
 for v in 3.0 3.1; do cr "pe_small.noref.v${v//./}" "$data/pe/small.bam" - "version=$v,no_ref=1"; done
+for k in pe md; do
+  for f in $data/$k/*.bam; do cr "${k}_${f:t:r}" "$f" - "version=3.1,no_ref=1" ${k}refs; done
+done
 if [[ -f $data/mp/pairs.txt ]]; then
   while IFS=$'\t' read -r n fa; do
     [[ $n == *_gz ]] && continue
@@ -280,8 +284,8 @@ fi
   fi
   print -r -- "fqp_slash_short"$'\t'"$data/fastq/slash_R1.fq"$'\tfqpair\t0\t'"$data/fastq/short_R2.fq"
   # CRAM: path2 is the reference to decode with, empty when the CRAM needs none (no_ref).
-  for k in cram crammp; do
-    l=$data/cram/cramrefs.txt; [[ $k == crammp ]] && l=$data/cram/mprefs.txt
+  for k l in cram cramrefs crammp mprefs crampe perefs crammd mdrefs; do
+    l=$data/cram/$l.txt
     [[ -f $l ]] || continue
     while IFS=$'\t' read -r n f ref; do
       i=0; [[ -f $f.crai ]] && i=1; [[ $ref == - ]] && ref=

@@ -196,6 +196,7 @@ htslib develop is the same; htslib PR #2222 makes it INT_MIN on both. The port f
 
 ## Next
 
-Slice 6, CRAM input: the spec (21 cases, 4,800 comparisons) and the corpus (`corpus/gen.sh slice6`) are in, and the
-oracle agrees with itself on all of them. The ports skip it (`--skip-slice 6`) until the Rust port reads CRAM. Then go
-slice 5 and minibwa.
+Slice 6, CRAM input: the spec (29 cases, 5,534 comparisons; `sort`, `fixmate` and `markdup` on CRAM, and slice 3's
+BAMs as CRAM, added after the first 21) and the corpus (`corpus/gen.sh slice6`) are in, and the oracle agrees with itself
+on all of them. The ports skip it (`--skip-slice 6`) until the Rust port's CRAM input is on main. Then go slice 5 and
+minibwa.
