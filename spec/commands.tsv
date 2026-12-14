@@ -316,3 +316,28 @@ fuse_clinvar	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a
 fuse_am	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy GRCh38 -Ov
 fuse_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy-file {gx_ploidy} -S {gx_sm_m} -Ov
 fuse_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
+# Slice 6: CRAM input (GenACGT reads lab CRAMs: collate | fastq to align again, view, index, mpileup).
+#   inputs:  cram (each CRAM with the reference it was written against, {ref}), cramself (CRAMs that decode without a
+#            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM)
+#   compare: copy_crai  {in} is a private copy; the {in}.crai it writes must be byte-identical
+cram_view_h	6	cram	stdout	view -h --no-PG -T {ref} {in}
+cram_view	6	cram	stdout	view -T {ref} {in}
+cram_view_self	6	cramself	stdout	view -h --no-PG {in}
+cram_view_F900	6	cram	stdout	view -F 0x900 -T {ref} {in}
+cram_view_c	6	cram	stdout	view -c -T {ref} {in}
+cram_view_u	6	cram	stdout_bam	view -u --no-PG -T {ref} {in}
+cram_view_b	6	cram	out_bam	view -b --no-PG -T {ref} -o {out} {in}
+cram_view_region	6	cramidx	stdout	view -T {ref} {in} {region}
+cram_view_regions2	6	cramidx	stdout	view -T {ref} {in} {regions2}
+cram_index	6	cram	copy_crai	index {in}
+cram_idxstats	6	cramidx	stdout	idxstats {in}
+cram_flagstat	6	cram,cramself	stdout	flagstat {in}
+cram_quickcheck	6	cram,cramself	stdout	quickcheck -v {in}
+cram_collate_fastq	6	cram	files	collate -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
+cram_collate_fastq_self	6	cramself	files	collate -u -O {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
+cram_unpack_part	6	cram	files	view -u -e '((pos < mpos) * pos + (pos >= mpos) * mpos) % 100 < 50' -T {ref} {in} | collate -u -O -n 4 - {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} -
+cram_mp	6	crammp	stdout	bcftools mpileup --no-version -f {ref} -Ov {in}
+cram_mp_y	6	crammp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ov {in}
+cram_call_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+cram_call_v_m	6	crammp	stdout	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m -v --ploidy-file {gx_ploidy} -S {gx_samples_m} -Ov
+fuse_cram_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}

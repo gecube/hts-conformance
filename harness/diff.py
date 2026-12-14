@@ -27,6 +27,9 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# CRAM: htslib looks a reference up by its MD5 in REF_CACHE and REF_PATH, whose default is EBI's server. Every run
+# looks only here (a folder that does not exist), so nothing is fetched and every implementation sees the same.
+os.environ["REF_PATH"] = os.environ["REF_CACHE"] = os.path.join(ROOT, "corpus/no-ref-path/%s")
 ORACLE = os.path.join(ROOT, "oracle/prefix/bin/samtools")
 ORACLE_BCF = os.path.join(ROOT, "oracle/prefix/bin/bcftools")
 # Tools a pipeline stage may name first (slice 4: bcftools); each implementation keeps them side by side.
@@ -116,6 +119,14 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] == "mp"]
     if sel == "mpsynth":  # the synthetic sample (male and female) only
         return [m for m in manifest if m["kind"] == "mp" and m["name"].startswith("mp_synth_")]
+    if sel == "cram":  # slice 6: each CRAM with the reference it was written against ({ref})
+        return [m for m in manifest if m["kind"] == "cram" and m["path2"]]
+    if sel == "cramself":  # CRAMs that decode without a reference: no_ref, embed_ref, the multi-ref set
+        return [m for m in manifest if m["kind"] == "cram" and (not m["path2"] or ".embed" in m["name"])]
+    if sel == "cramidx":  # indexed (.crai), with their reference
+        return [m for m in manifest if m["kind"] in ("cram", "crammp") and m["indexed"] and m["path2"]]
+    if sel == "crammp":  # slice 5's BAMs as CRAM, with their reference
+        return [m for m in manifest if m["kind"] == "crammp"]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":
@@ -464,6 +475,11 @@ def compare(case, o, p):
         return files_diff(o["out"], p["out"])
     if mode == "copy_bai":
         return files_diff(o["in_path"] + ".bai", p["in_path"] + ".bai")
+    if mode == "copy_crai":  # the .crai written beside the cloned CRAM (gzip text) must be byte-identical, stdout equal
+        oa, pb = o["in_path"] + ".crai", p["in_path"] + ".crai"
+        why = (files_diff(oa, pb) if os.path.exists(oa) else "the port wrote a file the oracle did not\n") \
+            if os.path.exists(oa) or os.path.exists(pb) else None
+        return ".crai: " + why if why else files_diff(o["stdout"], p["stdout"])
     if mode == "copy_fai":  # .fai (and .gzi for BGZF FASTA) written beside the clone must be byte-identical
         for ext in (".fai", ".gzi"):
             oa, pb = o["in_path"] + ext, p["in_path"] + ext

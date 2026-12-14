@@ -10,6 +10,7 @@
 # `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus;
 # `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
+# `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/ and pe/).
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -77,7 +78,7 @@ for b in w60 big; do "$root/oracle/prefix/bin/bgzip" -c "$data/fasta/$b.fa" > "$
 for f in $data/fasta/*.(fa|fa.gz); do "$S" faidx "$f" 2>/dev/null || rm -f "$f.fai" "$f.gzi"; done
 fi
 
-if [[ $part != slice4 ]]; then
+if [[ $part == all || $part == slice3 ]]; then
 # Slice 3: paired-end data (collate, fixmate, markdup, fastq) and FASTQ (import).
 rm -rf "$data"/{pe,md,pebig,mdbig,fastq}
 mkdir -p "$data"/{pe,md,pebig,mdbig,fastq}
@@ -195,6 +196,64 @@ for sx in M F; do
 done
 fi
 
+# Slice 6: CRAM input (samtools 1.25 writes CRAM 3.1 by default). cram/:
+#   htslib's own CRAM test SAMs (test/X#Y.sam with test/X.fa), each written by the oracle as CRAM 2.1, 3.0, 3.1 and
+#   3.1 archive (ce#1000 also fast and small), 3.0 with seqs_per_slice=7 slices_per_container=5 (several slices and
+#   containers), 3.0 with embed_ref=1 and with no_ref=1; htslib's multi-ref data (test.pl fake_multi_ref_data) with
+#   seqs_per_slice=100 no_ref=1 and each multi_seq_per_slice; pe/small.bam without a reference (no_ref=1) in 3.0 and 3.1.
+#   Each CRAM the oracle can index has its .crai. cramrefs.txt lists NAME<TAB>CRAM<TAB>REFERENCE ("-": none needed).
+# crammp: slice 5's BAMs with their references as CRAM 3.0 and 3.1, indexed (the _gz ones decode with synth.fa.gz).
+if [[ $part == all || $part == slice6 ]]; then
+rm -rf "$data/cram" && mkdir -p "$data/cram"
+T=$src/htslib-1.25/test
+cr() {  # cr NAME IN REF OPTIONS: one CRAM, its .crai where the oracle indexes it, a line in cramrefs.txt
+  local n=$1 in=$2 ref=$3 opts=$4 out=$data/cram/$1.cram
+  local -a t=(); [[ $ref == - ]] || t=(-T "$ref")
+  "$S" view --no-PG $t -O "cram,$opts" -o "$out" "$in" 2>/dev/null || { rm -f "$out"; return 0; }
+  "$S" index "$out" 2>/dev/null || rm -f "$out.crai"
+  print -r -- "$n"$'\t'"$out"$'\t'"$ref" >> "$data/cram/cramrefs.txt"
+}
+for f in $T/*\#*.sam; do
+  b=${f:t:r} x=${f:t:r}; x=${x%%\#*}
+  [[ -f $T/$x.fa ]] || continue
+  ref=$data/cram/$x.fa
+  [[ -f $ref ]] || { clone "$T/$x.fa" "$ref" && "$S" faidx "$ref"; }
+  for v in 2.1 3.0 3.1; do cr "$b.v${v//./}" "$f" "$ref" "version=$v"; done
+  cr "$b.v31archive" "$f" "$ref" "version=3.1,archive"
+  cr "$b.ms" "$f" "$ref" "version=3.0,seqs_per_slice=7,slices_per_container=5"
+  cr "$b.embed" "$f" "$ref" "version=3.0,embed_ref=1"
+  cr "$b.noref" "$f" - "version=3.0,no_ref=1"
+done
+for p in fast small; do cr "ce#1000.v31$p" "$T/ce#1000.sam" "$data/cram/ce.fa" "version=3.1,$p"; done
+{
+  for r in {0..999}; do print -r -- $'@SQ\tSN:c'$r$'\tLN:10000'; done
+  rec() { print -r -- $'X\t0\tc'$1$'\t'$2$'\t40\t10M\t*\t0\t0\tCCTAGCCCTA\tB?8B?BACCD'; }
+  rnum=0
+  for p in {1..999}; do rec $rnum $p; done
+  for r in {1..299}; do rec $rnum 1; rnum=$((rnum + 1)); done
+  for p in {1..999}; do rec $rnum $p; done
+  for r in {1..299}; do rec $rnum 1; rnum=$((rnum + 1)); done
+} > "$data/cram/multi_ref.sam"
+for mf in -1 0 1; do cr "multi_ref.mf${mf/-/m}" "$data/cram/multi_ref.sam" - "seqs_per_slice=100,no_ref=1,multi_seq_per_slice=$mf"; done
+rm -f "$data/cram/multi_ref.sam"
+for v in 3.0 3.1; do cr "pe_small.noref.v${v//./}" "$data/pe/small.bam" - "version=$v,no_ref=1"; done
+if [[ -f $data/mp/pairs.txt ]]; then
+  while IFS=$'\t' read -r n fa; do
+    [[ $n == *_gz ]] && continue
+    for v in 3.0 3.1; do
+      out=$data/cram/mp_$n.v${v//./}.cram
+      # bcftools' mpileup.1-4 name an M5 that their mpileup.ref.fa does not have (a cut of chr17): written without it.
+      "$S" view -C --no-PG -T "$data/mp/$fa" --output-fmt-option "version=$v" -o "$out" "$data/mp/$n.bam" 2>/dev/null ||
+        "$S" view -h --no-PG "$data/mp/$n.bam" | sed $'s/\tM5:[0-9a-f]*//' |
+          "$S" view -C --no-PG -T "$data/mp/$fa" --output-fmt-option "version=$v" -o "$out" -
+      "$S" index "$out"
+      print -r -- "$n.v${v//./}"$'\t'"$out"$'\t'"$data/mp/$fa" >> "$data/cram/mprefs.txt"
+      [[ $n == synth_* ]] && print -r -- "${n}_gz.v${v//./}"$'\t'"$out"$'\t'"$data/mp/$fa.gz" >> "$data/cram/mprefs.txt"
+    done
+  done < "$data/mp/pairs.txt"
+fi
+fi
+
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
   for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0\t'; done
@@ -220,6 +279,15 @@ fi
     while IFS=$'\t' read -r n fa; do print -r -- "mp_$n"$'\t'"$data/mp/$n.bam"$'\tmp\t1\t'"$data/mp/$fa"; done < "$data/mp/pairs.txt"
   fi
   print -r -- "fqp_slash_short"$'\t'"$data/fastq/slash_R1.fq"$'\tfqpair\t0\t'"$data/fastq/short_R2.fq"
+  # CRAM: path2 is the reference to decode with, empty when the CRAM needs none (no_ref).
+  for k in cram crammp; do
+    l=$data/cram/cramrefs.txt; [[ $k == crammp ]] && l=$data/cram/mprefs.txt
+    [[ -f $l ]] || continue
+    while IFS=$'\t' read -r n f ref; do
+      i=0; [[ -f $f.crai ]] && i=1; [[ $ref == - ]] && ref=
+      print -r -- "${k}_$n"$'\t'"$f"$'\t'$k$'\t'$i$'\t'"$ref"
+    done < "$l"
+  done
 } > "$data/manifest.tsv"
 print "corpus: $(($(wc -l < $data/manifest.tsv) - 1)) files, $(du -sh $data | cut -f1)"
 awk -F'\t' 'NR>1{k[$3]++; if($4==1)ix++} END{for(x in k) printf "  %s %d\n", x, k[x]; printf "  indexed %d\n", ix}' "$data/manifest.tsv"

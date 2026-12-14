@@ -196,5 +196,6 @@ htslib develop is the same; htslib PR #2222 makes it INT_MIN on both. The port f
 
 ## Next
 
-Speed in mpileup/call with the output unchanged (NEON BAQ, a fast path for reference-only positions, mpileup and call
-in one process), go slice 5, then CRAM and minibwa.
+Slice 6, CRAM input: the spec (21 cases, 4,800 comparisons) and the corpus (`corpus/gen.sh slice6`) are in, and the
+oracle agrees with itself on all of them. The ports skip it (`--skip-slice 6`) until the Rust port reads CRAM. Then go
+slice 5 and minibwa.
