@@ -16,6 +16,7 @@ import difflib
 import hashlib
 import json
 import os
+import random
 import re
 import shlex
 import shutil
@@ -790,6 +791,9 @@ def main():
             raise SystemExit(f"stopping: {free / 2**30:.1f} GiB free on the temp disk")
         return one(w[0], w[1], impls, a.timeout)
     small = [w for w in work if not big(w)]
+    # In a fixed shuffled order: the spec lists quick cases first and mpileup last, so in its own order the pace, and
+    # with it the time left, would be far off until the end.
+    random.Random(0).shuffle(small)
     large = [w for w in work if big(w)]
     jobs = 1 if a.bench else a.jobs
     print((f"shard {a.shard}: " if a.shard else "") + f"{len(work):,} inputs, each run by C and by {', '.join(impls)}, "
