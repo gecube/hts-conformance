@@ -11,6 +11,7 @@
 # `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
 # `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
+# `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -258,6 +259,35 @@ if [[ -f $data/mp/pairs.txt ]]; then
 fi
 fi
 
+# Slice 7: minibwa (mb/). corpus/synth_mb.py's genome (synth.fa, and gzipped) and minibwa's own test chrM with its
+# reads, each indexed by the oracle with the FASTA's path as the prefix, as GenACGT indexes; synth_mb.py's read sets
+# (paired 100/150/250 and trimmed, FASTA, single-end, interleaved, /1 /2 names, accurate long reads); references an
+# indexer can trip on (edge_*.fa); malformed read files (bad/); kit.hdr, @CO lines as GenACGT's -H file has them.
+if [[ $part == all || $part == slice7 ]]; then
+rm -rf "$data/mb" && mkdir -p "$data/mb/bad" "$data/mb/edge"
+MB=$root/oracle/prefix/bin/minibwa
+T=$src/minibwa-18bd00aaa868529c9dc5357a59d767d17d5da44a/test
+m=$data/mb
+python3 -I "$here/synth_mb.py" ref 71 > "$m/synth.fa"
+gzip -n -c "$m/synth.fa" > "$m/synth.fa.gz"
+for f in chrM-human.fa.gz chrM-read_1.fa.gz chrM-read_2.fa.gz; do clone "$T/$f" "$m/$f"; done
+for f in synth.fa chrM-human.fa.gz; do "$MB" index "$m/$f" "$m/$f" 2>/dev/null; done
+python3 -I "$here/synth_mb.py" edgeref "$m/edge"
+gzip -n -c "$m/edge/edge_basic.fa" > "$m/edge/edge_basic.fa.gz"
+rd() { python3 -I "$here/synth_mb.py" reads "$m/synth.fa" "$@"; }
+rd pe150 100000 1 "$m/pe150" && gzip -n "$m"/pe150_{1,2}.fq
+rd pe100 20000 2 "$m/pe100"
+rd pe250 10000 3 "$m/pe250" && gzip -n "$m"/pe250_{1,2}.fq
+rd trim 20000 4 "$m/trim"
+rd fa 10000 7 "$m/fa" && gzip -n "$m"/fa_{1,2}.fa
+rd il 10000 5 "$m/il"
+rd slash 5000 6 "$m/slash"
+rd se 20000 8 "$m/se"
+rd long 300 9 "$m/long"
+python3 -I "$here/synth_mb.py" bad "$m/bad"
+print -r -- $'@CO\tGenACGT kit card: lab=Synthetic Labs; kit=SYN-0001; assembly=synthetic\n@CO\tGenACGT read group: L1' > "$m/kit.hdr"
+fi
+
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
   for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0\t'; done
@@ -283,6 +313,16 @@ fi
     while IFS=$'\t' read -r n fa; do print -r -- "mp_$n"$'\t'"$data/mp/$n.bam"$'\tmp\t1\t'"$data/mp/$fa"; done < "$data/mp/pairs.txt"
   fi
   print -r -- "fqp_slash_short"$'\t'"$data/fastq/slash_R1.fq"$'\tfqpair\t0\t'"$data/fastq/short_R2.fq"
+  # minibwa: path2 is the index prefix to map against ({ref}); a pair's R2 is {mate} (R1's name with _2).
+  if [[ -d $data/mb ]]; then
+    m=$data/mb
+    for f in $m/synth.fa $m/synth.fa.gz $m/chrM-human.fa.gz $m/edge/*; do print -r -- "mbref_${f:t}"$'\t'"$f"$'\tmbref\t0\t'; done
+    for f in $m/(pe150|pe100|pe250|trim|fa)_1.*; do print -r -- "mbpe_${f:t}"$'\t'"$f"$'\tmbpe\t0\t'"$m/synth.fa"; done
+    print -r -- "mbpe_chrM-read_1.fa.gz"$'\t'"$m/chrM-read_1.fa.gz"$'\tmbpe\t0\t'"$m/chrM-human.fa.gz"
+    for f in $m/(se|long).fq; do print -r -- "mbse_${f:t}"$'\t'"$f"$'\tmbse\t0\t'"$m/synth.fa"; done
+    for f in $m/(il|slash).fq; do print -r -- "mbil_${f:t}"$'\t'"$f"$'\tmbil\t0\t'"$m/synth.fa"; done
+    for f in $m/bad/*; do print -r -- "mbbad_${f:t}"$'\t'"$f"$'\tmbbad\t0\t'"$m/synth.fa"; done
+  fi
   # CRAM: path2 is the reference to decode with, empty when the CRAM needs none (no_ref).
   for k l in cram cramrefs crammp mprefs crampe perefs crammd mdrefs; do
     l=$data/cram/$l.txt

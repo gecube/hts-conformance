@@ -32,8 +32,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ["REF_PATH"] = os.environ["REF_CACHE"] = os.path.join(ROOT, "corpus/no-ref-path/%s")
 ORACLE = os.path.join(ROOT, "oracle/prefix/bin/samtools")
 ORACLE_BCF = os.path.join(ROOT, "oracle/prefix/bin/bcftools")
-# Tools a pipeline stage may name first (slice 4: bcftools); each implementation keeps them side by side.
-TOOLS = ("samtools", "bcftools")
+# Tools a pipeline stage may name first (slice 4: bcftools, slice 7: minibwa); each implementation keeps them side by
+# side.
+TOOLS = ("samtools", "bcftools", "minibwa")
 SIBLINGS = os.path.dirname(ROOT)
 IMPLS = {
     "rs": os.environ.get("SAMTOOLS_RS", os.path.join(SIBLINGS, "samtools-rs/target/release/samtools")),
@@ -128,6 +129,8 @@ def inputs_for(case, manifest):
     if sel == "crammp":  # slice 5's BAMs as CRAM, with their reference
         return [m for m in manifest if m["kind"] == "crammp"]
     if sel in ("crampe", "crammd"):  # slice 3's pe/ and md/ BAMs as CRAM without a reference
+        return [m for m in manifest if m["kind"] == sel]
+    if sel in ("mbref", "mbpe", "mbse", "mbil", "mbbad"):  # slice 7: FASTA to index; reads with the index ({ref})
         return [m for m in manifest if m["kind"] == sel]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
@@ -240,6 +243,12 @@ def expand(case, manifest, file_re):
     return out
 
 
+def mate_of(path):
+    """A pair's second file: the first's name with _1. made _2. (pe150_1.fq.gz, chrM-read_1.fa.gz)."""
+    d, b = os.path.split(path)
+    return os.path.join(d, b.replace("_1.", "_2.", 1)) if "_1." in b else ""
+
+
 def run(binary, args, m, work, timeout, shared, copy):
     """Runs one command in `work`; stdout goes to work/stdout (big outputs stay out of memory).
     `shared` holds files every implementation gets at the same path ({hdr}, {names}); `copy` gives the command a clone
@@ -266,7 +275,8 @@ def run(binary, args, m, work, timeout, shared, copy):
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
             "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", ""),
             "{reg2}": shared.get("reg2", ""), "{reg3}": shared.get("reg3", ""), "{regbed}": shared.get("regbed", ""),
-            "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", ""), "{ref}": m.get("path2", "")}
+            "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", ""), "{ref}": m.get("path2", ""),
+            "{mate}": mate_of(inp)}
     subs.update({k: v for k, v in shared.items() if k.startswith("{gx_")})
     # A pipeline: stages split on a bare "|"; every stage runs the implementation under test.
     stages = [[]]

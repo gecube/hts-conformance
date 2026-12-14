@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Builds the reference ("oracle") C tools every port is compared against: htslib, samtools and bcftools 1.25 with
-# libdeflate 1.27 linked in, the way GenACGT builds the tools it ships (its docs/TOOLS.md). Tarballs are checked
-# against the SHA-256 digests GitHub publishes for the release assets.
+# libdeflate 1.27 linked in, and minibwa at r429 (master 18bd00a, no tag yet), the way GenACGT builds the tools it ships
+# (its docs/TOOLS.md, scripts/bundle_binaries.sh). Tarballs are checked against the SHA-256 digests GitHub publishes for
+# the release assets; minibwa's commit archive against the digest it had on 14 December 2026.
 #
 # Result: oracle/prefix/bin/{samtools,bcftools,...}. Sources and build trees stay in oracle/src (gitignored).
 set -euo pipefail
@@ -23,6 +24,8 @@ fetch https://github.com/ebiggers/libdeflate/releases/download/v1.27/libdeflate-
 fetch https://github.com/samtools/htslib/releases/download/1.25/htslib-1.25.tar.bz2 158c271e4e2986bb2dd11283b640edc10c56695b293df77a109ce99480303730
 fetch https://github.com/samtools/samtools/releases/download/1.25/samtools-1.25.tar.bz2 8bbd2b3cb447953149a74ab0b00e3ec4e88a789a27b8373a31fa6b5b2dee02b1
 fetch https://github.com/samtools/bcftools/releases/download/1.25/bcftools-1.25.tar.bz2 f96e583d2315998645bb56756f1c8f230c489512db2655b0f623198ebc8a2d99
+mb=18bd00aaa868529c9dc5357a59d767d17d5da44a
+fetch https://github.com/lh3/minibwa/archive/$mb.tar.gz 1862f72c910bf6a5ac8b2940fde9d58832adaa16f0f8cadfaacdce9c580672f3
 
 cd "$src"
 # libdeflate as a static library from its lib/ sources (no cmake), as GenACGT does. Both cpu_features.c files are
@@ -52,5 +55,11 @@ if [[ ! -x $P/bin/bcftools ]]; then
   (cd bcftools-1.25 && ./configure --prefix="$P" --with-htslib="$src/htslib-1.25" $D >configure.log 2>&1 \
      && make -j$jobs >make.log 2>&1 && make install >install.log 2>&1)
 fi
+# minibwa as GenACGT builds it: make with omp=0, the GPL'd bwtgen in (for `index -l`), its own mimalloc.
+if [[ ! -x $P/bin/minibwa ]]; then
+  rm -rf minibwa-$mb && tar xzf $mb.tar.gz
+  (cd minibwa-$mb && make -j$jobs omp=0 >make.log 2>&1 && cp minibwa "$P/bin/")
+fi
 "$P/bin/samtools" --version | head -12
 "$P/bin/bcftools" --version | head -3
+echo "minibwa $("$P/bin/minibwa" map --version)"

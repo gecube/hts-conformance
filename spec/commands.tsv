@@ -350,3 +350,21 @@ cram_markdup	6	crammd	out_bam	markdup --no-PG {in} {out}
 cram_markdup_genacgt	6	crammd	files	markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
 cram_markdup_pipe	6	crampe	files	fixmate -m -u - - <{in} | sort -u --no-PG - | markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
 fuse_cram_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+# Slice 7: minibwa r429, as GenACGT aligns: `minibwa index REF REF` once (`-l` below 64 GB), then `minibwa map -t N -Y
+#   [-K 50m] -R RG [-H kit card] REF R1 R2`, or one stream of pairs from stdin.
+#   inputs:  mbref (FASTA to index), mbpe (R1 {in} with R2 {mate}, the index {ref}), mbse (single-end and long reads),
+#            mbil (pairs interleaved in one file), mbbad (malformed read files); a port's minibwa sits next to its samtools
+mb_index	7	mbref	files	minibwa index {in} {o:idx}
+mb_index_l	7	mbref	files	minibwa index -l {in} {o:idx}
+mb_index_lb	7	mbref	files	minibwa index -l -b 200k {in} {o:idx}
+mb_map	7	mbpe	stdout	minibwa map {ref} {in} {mate}
+mb_map_genacgt	7	mbpe	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1\tLB:lib1\tPL:ILLUMINA' -H {data}/mb/kit.hdr {ref} {in} {mate}
+mb_map_genacgt_K	7	mbpe	stdout	minibwa map -t 4 -Y -K 50m -R '@RG\tID:L1\tSM:S1\tLB:lib1\tPL:ILLUMINA' {ref} {in} {mate}
+mb_map_K2m	7	mbpe	stdout	minibwa map -t 2 -Y -K 2m {ref} {in} {mate}
+mb_map_se	7	mbse	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} {in}
+mb_map_stdin	7	mbil	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} - <{in}
+mb_map_Hstr	7	mbse	stdout	minibwa map -Y -H '@CO\tone line' {ref} {in}
+mb_map_bad	7	mbbad	stdout	minibwa map {ref} {in}
+mb_map_noindex	7	once	exit	minibwa map {data}/mb/missing {data}/mb/se.fq
+mb_usage	7	once	exit	minibwa
+mb_map_usage	7	once	exit	minibwa map
