@@ -79,9 +79,12 @@ can wait for it.
 ## CI
 
 `.github/workflows/conformance.yml` runs the oracle against itself and then both ports' main against the oracle, on
-macOS (arm64) and on Linux (x86-64), each against an oracle built there. Pushes skip the 1M-read BAM and its lanes;
-the weekly run and a manual run (`full`) include them. The oracle and the corpus are cached, keyed on the scripts that
-make them.
+macOS (arm64) and on Linux (x86-64), each against an oracle built there. Every run takes every input, the 1M-read BAM
+and its lanes included, split between parallel jobs with `diff.py --shard I/N` (four on macOS, two on Linux); a weekly
+run catches changes in the runners. The oracle and the corpus are cached, keyed on the scripts that make them.
+
+`diff.py` reports progress on stderr: on a terminal one line redrawn in place, in a CI log a plain line every 30 s, and
+each unexpected failure as it happens. The table goes to stdout at the end.
 
 The ports use the same steps through `.github/actions/oracle`, on the hts-conformance commit their `CONFORMANCE` file
 pins.

@@ -2,10 +2,13 @@
 each port, and compares them as the spec says.
 
 Usage: python3 -I harness/diff.py [--impl rs,go | --impl NAME=PATH,...] [--case REGEX] [--file REGEX] [--slice N]
-                                  [--jobs N] [--timeout S] [--max-files N] [--list] [--bench]
+                                  [--jobs N] [--timeout S] [--max-files N] [--shard I/N] [--list] [--bench]
 Ports are found in sibling checkouts, ../samtools-rs/target/release/samtools (rs) and ../samtools-go/bin/samtools (go),
 or at SAMTOOLS_RS / SAMTOOLS_GO. `--impl NAME=PATH` tests any other samtools-compatible binary under that name.
+`--shard I/N` runs every N-th input from the I-th, so that N CI jobs split one run between them.
 Failures go to harness/out/failures/<impl>/<case>/<kind>_<input>.txt (command, exit codes, a diff); a summary to harness/out/summary-<impls>.json.
+Progress goes to stderr: on a terminal one line redrawn in place, elsewhere (a CI log) a line every 30 s; each
+unexpected failure is named as it happens. The table at the end goes to stdout.
 """
 import argparse
 import concurrent.futures as cf
@@ -664,6 +667,65 @@ def one(case, inst, impls, timeout):
     return case["id"], iid, results
 
 
+def clock(s):
+    s = int(s)
+    return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+class Progress:
+    """Progress on stderr. On a terminal one line redrawn in place; anywhere else (a CI log, a file) a plain line every
+    PERIOD seconds, which a log shows as it is. Inputs over 50 MB run one at a time after the others, so the time left
+    is estimated from the pace of the part under way."""
+    PERIOD = 30
+    WIDTH = 24
+
+    def __init__(self, small, big):
+        self.small, self.big, self.total = small, big, small + big
+        self.done = self.failed = 0
+        self.tty = sys.stderr.isatty()
+        self.started = self.part_started = self.shown = time.monotonic()
+
+    def line(self, now):
+        n, total = self.done, self.total
+        fill = self.WIDTH * n // total if total else self.WIDTH
+        text = f"[{'#' * fill}{'.' * (self.WIDTH - fill)}] {n:,}/{total:,} {100 * n // max(total, 1):3}%  {clock(now - self.started)}"
+        if n == total:
+            text += "  done"
+        elif n < self.small:
+            text += f"  about {clock((now - self.part_started) / n * (self.small - n)) if n else '?'} left"
+            if self.big:
+                text += f", then {self.big:,} over 50 MB"
+        else:
+            k = n - self.small
+            text += f"  over 50 MB: {k}/{self.big}"
+            if k:
+                text += f", about {clock((now - self.part_started) / k * (self.big - k))} left"
+        if self.failed:
+            text += f"  {self.failed} failed"
+        return text
+
+    def show(self, now):
+        if self.tty:
+            cols = shutil.get_terminal_size((100, 24)).columns - 1
+            sys.stderr.write("\r\033[K" + self.line(now)[:cols] + ("\n" if self.done == self.total else ""))
+        else:
+            sys.stderr.write(self.line(now) + "\n")
+        sys.stderr.flush()
+
+    def step(self, failures):
+        """One input done; failures: lines naming its unexpected failures, printed at once."""
+        now = time.monotonic()
+        self.done += 1
+        if self.done == self.small:
+            self.part_started = now
+        for f in failures:
+            self.failed += 1
+            sys.stderr.write(("\r\033[K" if self.tty else "") + "FAIL " + f + "\n")
+        if self.done == self.total or now - self.shown >= (0.25 if self.tty else self.PERIOD):
+            self.shown = now
+            self.show(now)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--impl", default=",".join(k for k, v in IMPLS.items() if os.access(v, os.X_OK)))
@@ -674,6 +736,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=max(1, os.cpu_count() // 2))
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--max-files", type=int, help="at most N inputs per case (quick runs)")
+    ap.add_argument("--shard", help="I/N: every N-th input from the I-th (N CI jobs split one run)")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--bench", action="store_true", help="time each case on synth_big only, 3 runs, median")
     a = ap.parse_args()
@@ -701,6 +764,13 @@ def main():
         if a.max_files:
             insts = insts[: a.max_files]
         work += [(c, i) for i in insts] * (3 if a.bench else 1)
+    if a.shard:
+        mo = re.fullmatch(r"(\d+)/(\d+)", a.shard)
+        if not mo or not 1 <= int(mo[1]) <= int(mo[2]):
+            raise SystemExit(f"--shard {a.shard}: give it as I/N, 1 <= I <= N")
+        if a.bench:
+            raise SystemExit("--shard does not go with --bench")
+        work = work[int(mo[1]) - 1::int(mo[2])]
     if a.list:
         for c, (iid, m, args) in work:
             print(c["id"], iid, args)
@@ -719,15 +789,27 @@ def main():
         if free < 2 * 2**30:
             raise SystemExit(f"stopping: {free / 2**30:.1f} GiB free on the temp disk")
         return one(w[0], w[1], impls, a.timeout)
+    small = [w for w in work if not big(w)]
+    large = [w for w in work if big(w)]
+    jobs = 1 if a.bench else a.jobs
+    print((f"shard {a.shard}: " if a.shard else "") + f"{len(work):,} inputs, each run by C and by {', '.join(impls)}, "
+          + f"{jobs} at a time" + (f"; the {len(large):,} over 50 MB one at a time at the end" if large else ""),
+          file=sys.stderr, flush=True)
+    progress = Progress(len(small), len(large))
     def results():
-        # Small inputs side by side; inputs over 50 MB one at a time (each run holds its outputs on disk).
-        with cf.ThreadPoolExecutor(1 if a.bench else a.jobs) as ex:
-            yield from ex.map(guarded, [w for w in work if not big(w)])
-        for w in work:
-            if big(w):
-                yield guarded(w)
+        # Small inputs side by side, taken as they finish; inputs over 50 MB one at a time (each run holds its outputs
+        # on disk).
+        ex = cf.ThreadPoolExecutor(jobs)
+        try:
+            for f in cf.as_completed([ex.submit(guarded, w) for w in small]):
+                yield f.result()
+        finally:
+            ex.shutdown(cancel_futures=True)
+        for w in large:
+            yield guarded(w)
     if True:
         for cid, iid, res in results():
+            unexpected = []
             for k in impls:
                 t = tally.setdefault(cid, {}).setdefault(k, [0, 0, 0])
                 t[1] += 1
@@ -739,9 +821,13 @@ def main():
                         t[2] += 1
                     d = os.path.join(OUT, "failures", k, cid + ("-known" if (cid, iid) in known else ""))
                     os.makedirs(d, exist_ok=True)
-                    with open(os.path.join(d, re.sub(r"[^\w.#-]", "_", iid) + ".txt"), "w") as f:
+                    path = os.path.join(d, re.sub(r"[^\w.#-]", "_", iid) + ".txt")
+                    with open(path, "w") as f:
                         f.write("$ " + " ".join(shlex.quote(x) for x in res[k]["argv"]) + "\n" + res[k]["why"])
+                    if (cid, iid) not in known:
+                        unexpected.append(f"{k} {cid} {iid}: {os.path.relpath(path, ROOT)}")
             times.setdefault(cid, {}).setdefault("c", []).append(res["c"]["secs"])
+            progress.step(unexpected)
     w = max([len(c) for c in tally] + [4])
     print(f"{'case':<{w}}  " + "  ".join(f"{k:>12}" for k in impls) + ("   time vs C" if a.bench else ""))
     for cid in [c["id"] for c in cases if c["id"] in tally]:
