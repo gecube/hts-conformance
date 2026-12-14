@@ -95,7 +95,7 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 to 6 pass in the Rust port: 111,534 comparisons on macOS (14 December 2026), 15 of them known differences where
+Slices 1 to 7 pass in the Rust port: 111,609 comparisons on macOS (14 December 2026), 15 of them known differences where
 samtools or bcftools themselves misbehave (`spec/known.tsv`); the Go port passes slices 1 to 4. CI runs every slice on
 macOS and Linux.
 
@@ -108,11 +108,11 @@ macOS and Linux.
   (profiles, several slices and containers, embed_ref, no_ref, multi-ref), slice 3's and slice 5's BAMs as CRAM; `view`,
   `index`, `idxstats`, `flagstat`, `quickcheck`, `collate | fastq` as GenACGT unpacks a lab's CRAM, `sort`, `fixmate`,
   `markdup`, and `mpileup`/`call`.
-- Slice 7 (spec and corpus only so far): minibwa r429 (the commit GenACGT ships), `index` (with and without `-l`) and
+- Slice 7: minibwa r429 (Rust port) (the commit GenACGT ships), `index` (with and without `-l`) and
   `map` with GenACGT's arguments, on a synthetic genome made to be hard to map to (repeat families, satellite, STRs,
   segmental and X-transposed duplications, N gaps, IUPAC codes) and minibwa's own test data.
 
-Next: minibwa in the Rust port, then the Go port's slices 5 and 6. Details are in `STATUS.md`; speed against samtools, with
+Next: the Go port's slices 5 to 7. Details are in `STATUS.md`; speed against samtools, with
 per-command budgets, in `PERFORMANCE.md`.
 
 Found along the way and filed upstream:

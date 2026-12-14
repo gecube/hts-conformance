@@ -1,0 +1,42 @@
+--- a/map-main.c
++++ b/map-main.c
+@@ -435,7 +435,7 @@
+ int main_map(int argc, char *argv[])
+ {
+ 	const char *opt_str = "x:o:k:c:m:p:A:B:U:b:O:E:t:K:N:PyYR:H:aul:w:W:g:5s:fI:";
+-	int32_t c, use_mmap = 0, mmap_preload = 1, is_meth = 0;
++	int32_t c, use_mmap = 0, mmap_preload = 1, is_meth = 0, ret;
+ 	mb_idx_t *idx;
+ 	mb_opt_t mo;
+ 	char *fn_out = 0, *rg_line = 0, *s;
+@@ -562,17 +562,16 @@
+ 		fprintf(stderr, "[M::%s::%.3f*%.2f] index loaded\n", __func__, kom_realtime(), kom_percent_cpu());
+ 
+ 	if (!(mo.flag & MB_F_PAF)) {
+-		int ret;
+ 		ret = mb_fmt_sam_hdr(&hdr, idx->l2b, rg_line, MB_VERSION, argc, argv);
+ 		if (ret < 0) return 1; // TODO: free idx and out.s
+ 		if (hdr_ins.l > 0) kom_sprintf_lite(&hdr, "%s", hdr_ins.s);
+ 	}
+ 	if (hdr_ins.s) free(hdr_ins.s);
+ 
+-	mb_map_file(&mo, idx, argc - (o.ind + 1), (const char**)&argv[o.ind+1], hdr.s, fn_out);
++	ret = mb_map_file(&mo, idx, argc - (o.ind + 1), (const char**)&argv[o.ind+1], hdr.s, fn_out);
+ 	free(hdr.s);
+ 	mb_idx_destroy(idx);
+-	return 0;
++	return ret < 0? 1 : 0;
+ }
+ 
+ static int usage_mem(FILE *fp, const mb_opt_t *opt)
+@@ -679,8 +678,8 @@
+ 	if (ret < 0) return 1; // TODO: free idx and out.s
+ 	if (hdr_ins.l > 0) kom_sprintf_lite(&hdr, "%s", hdr_ins.s);
+ 	if (hdr_ins.s) free(hdr_ins.s);
+-	mb_map_file(&mo, idx, argc - (o.ind + 1), (const char**)&argv[o.ind+1], hdr.s, fn_out);
++	ret = mb_map_file(&mo, idx, argc - (o.ind + 1), (const char**)&argv[o.ind+1], hdr.s, fn_out);
+ 	free(hdr.s);
+ 	mb_idx_destroy(idx);
+-	return 0;
++	return ret < 0? 1 : 0;
+ }

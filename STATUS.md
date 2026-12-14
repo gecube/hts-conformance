@@ -220,7 +220,7 @@ file), never over the network, and REF_CACHE is never written. merge, cat and re
 `mp_synth_M.v31.cram` (207k reads), port against samtools: `view -c` 16 against 18 ms, `view -u` 145 against 112 ms
 (htslib decodes rANS 32x16 with NEON), `bcftools mpileup -f` 1.28 against 1.32 s.
 
-## Slice 7: minibwa (spec and corpus)
+## Slice 7: minibwa
 
 GenACGT indexes a reference once with `minibwa index REF REF` (`-l`, bwtgen's builder in blocks, below 64 GB) and aligns
 with `minibwa map -t N -Y [-K 50m] -R RG [-H kit card] REF R1 R2`, or pairs from one stream on stdin. The oracle is
@@ -240,7 +240,36 @@ itself 75/75. The index is the BWT and sampled suffix array of the sequence, so 
 write the same bytes; and minibwa built for x86-64 (SSE4.2, run under Rosetta 2) writes the same index and the same SAM
 as arm64 (NEON) on these inputs.
 
+| Port | Slice 7 | Not matching |
+|---|---|---|
+| rs | 75/75 | — |
+| go | not ported | — |
+
+rs: `src/minibwa/`, a third binary, its modules one for one with minibwa's C files (NOTES.md in samtools-rs). ksw2 is
+written once against a 128-bit vector type, NEON on arm64 and SSE4.1 on x86-64 (detected at run time) with a scalar
+fallback, each block computed as the C computes it, the C's prefetches kept; the multiply-adds Apple clang fused in the
+C are fused on arm64 and none on x86-64, as there. The default index builder is libsais ported (Apache-2.0); `-l` is a
+blockwise BWT merge of its own (bwtgen is GPL), writing the same bytes as the C's `-l`, faster and in less memory.
+Checked beyond the cases, byte for byte against the C: `index` on 216 small synthetic FASTAs and on 60, 120 and 200 Mb
+genomes; `map` with 1M pairs on the 200 Mb genome and 300k pairs on the 120 Mb one (GenACGT's arguments, `-K 50m`,
+`-K 2m`, single-end, `-t 1/2/8`), and new read sets of every kind on the corpus genome. Speed, alternating runs, medians
+(wall / CPU / peak RSS), on an Apple M4 Pro:
+
+```
+                                          minibwa r429             port
+index, 200 Mb genome                      11.9s / 11.5s / 2.3G     11.2s / 11.0s / 2.3G
+index -l, 200 Mb genome                   116s / 116s / 560M       100s / 103s / 518M
+map -t 8 -Y -R, 1M pairs on 200 Mb        4.39s / 30.6s / 1.67G    4.22s / 29.7s / 1.52G
+map -t 1 -Y -R, the same                  29.9s / 29.8s / 1.09G    29.4s / 29.3s / 1.07G
+map -t 8 -Y -R, 300k pairs on 120 Mb      8.16s / 59.5s / 2.83G    7.89s / 59.2s / 2.30G
+map -t 1 -Y -R, the same                  57.9s / 57.7s / 2.59G    57.3s / 57.2s / 2.23G
+```
+
+The port refuses `map --meth`, `-f` (PAF), `--chain-only`, `index --meth` and the subcommands other than `index`, `map`
+and `version`. Reproduced as the C has them (found on the way): `index -l` on a genome under 8 bases or of 9 fails
+(exit 1 or SIGSEGV) after writing the .l2b; three reads in a row with one name abort (map-main.c:144); an unreadable read
+file exits 0 with the SAM header written; of several `-H`, only the last counts; `--kalloc` without a value crashes.
+
 ## Next
 
-minibwa in the Rust port (slice 7), byte for byte with r429 and no slower than it. The Go port's slices 5 to 7 after
-that.
+The Go port's slices 5 to 7.
