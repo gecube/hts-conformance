@@ -95,7 +95,7 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 to 5 pass in the Rust port: 106,000 comparisons on macOS (14 December 2026), 15 of them known differences where
+Slices 1 to 6 pass in the Rust port: 111,534 comparisons on macOS (14 December 2026), 15 of them known differences where
 samtools or bcftools themselves misbehave (`spec/known.tsv`); the Go port passes slices 1 to 4. CI runs every slice on
 macOS and Linux.
 
@@ -104,12 +104,12 @@ macOS and Linux.
 - Slice 3: `collate`, `fixmate`, `markdup`, `fastq`/`fasta`, `import`.
 - Slice 4: bcftools `view`, `query`, `index`, `sort`, `concat`, `filter` (a `bcftools` binary next to `samtools`).
 - Slice 5: bcftools `mpileup` and `call` with GenACGT's arguments (Rust port).
-- Slice 6 (spec and corpus only so far): CRAM input. htslib's own CRAM test files written as CRAM 2.1, 3.0 and 3.1
+- Slice 6: CRAM input (Rust port). htslib's own CRAM test files written as CRAM 2.1, 3.0 and 3.1
   (profiles, several slices and containers, embed_ref, no_ref, multi-ref), slice 3's and slice 5's BAMs as CRAM; `view`,
   `index`, `idxstats`, `flagstat`, `quickcheck`, `collate | fastq` as GenACGT unpacks a lab's CRAM, `sort`, `fixmate`,
   `markdup`, and `mpileup`/`call`.
 
-Next: CRAM input in the Rust port (slice 6), the Go port's slice 5, then minibwa. Details are in `STATUS.md`; speed against samtools, with
+Next: minibwa in the Rust port, then the Go port's slices 5 and 6. Details are in `STATUS.md`; speed against samtools, with
 per-command budgets, in `PERFORMANCE.md`.
 
 Found along the way and filed upstream:

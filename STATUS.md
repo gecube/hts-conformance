@@ -1,4 +1,4 @@
-# Status (13 December 2026, slices 1 to 4)
+# Status (14 December 2026, slices 1 to 6)
 
 ## Slice 1: view, index, idxstats, flagstat, quickcheck
 
@@ -194,9 +194,33 @@ read keeps its qualities; on arm64 (fcvtzs) it is 0 and BAQ is applied from NaN,
 htslib develop is the same; htslib PR #2222 makes it INT_MIN on both. The port follows the CPU it is built for
 (samtools-rs 0ca47a7). The proof and the repro: `findings/upstream/htslib/baq-nan-arm64/`.
 
+## Slice 6: CRAM input
+
+GenACGT reads a lab's CRAM: `collate | fastq` to align it again, and `view`, `index`, `idxstats`, `flagstat`,
+`quickcheck`, `mpileup`/`call` on it directly. 29 cases: those, and `sort`, `fixmate` and `markdup` on CRAM. Inputs:
+htslib's own CRAM test SAMs (`test/X#Y.sam` with `X.fa`) written by the oracle as CRAM 2.1, 3.0, 3.1 and 3.1 archive
+(ce#1000 also fast and small), 3.0 with several slices and containers, with `embed_ref=1` and with `no_ref=1`;
+htslib's multi-ref data (1,000 @SQ) with each `multi_seq_per_slice`; slice 3's BAMs as CRAM 3.1 without a reference
+and slice 5's with theirs, indexed. The harness points REF_PATH and REF_CACHE at an empty directory, so neither side
+can fetch a reference from EBI's server. 5,534 comparisons; the oracle against itself 5,534/5,534.
+
+| Port | Slice 6 | Not matching |
+|---|---|---|
+| rs | 5,534/5,534 | — |
+| go | not ported | — |
+
+rs: `src/cram/`, htslib's cram_io.c, cram_decode.c, cram_codecs.c and cram_index.c ported (the required fields and
+their data-series dependencies, MD/NM regeneration, generated read names, multi-ref and embedded-reference slices,
+the slice MD5 check, the .crai byte-identical to `samtools index`, region queries), and htscodecs' decoders, scalar
+(rANS 4x8 and Nx16 with its transforms, the adaptive arithmetic coder, fqzcomp, tok3). No new crates: noodles-cram keeps
+fqzcomp and the name tokenizer crate-private, and its record decoding has noodles#529. bzip2 blocks go through the
+platform's libbz2, as the oracle's do; LZMA blocks are refused (the oracle is built without lzma). The reference is
+looked up in htslib's order (`-T`/`reference=`, the @SQ M5 in REF_CACHE and local REF_PATH directories, the @SQ UR
+file), never over the network, and REF_CACHE is never written. merge, cat and reheader refuse CRAM input. Speed on
+`mp_synth_M.v31.cram` (207k reads), port against samtools: `view -c` 16 against 18 ms, `view -u` 145 against 112 ms
+(htslib decodes rANS 32x16 with NEON), `bcftools mpileup -f` 1.28 against 1.32 s.
+
 ## Next
 
-Slice 6, CRAM input: the spec (29 cases, 5,534 comparisons; `sort`, `fixmate` and `markdup` on CRAM, and slice 3's
-BAMs as CRAM, added after the first 21) and the corpus (`corpus/gen.sh slice6`) are in, and the oracle agrees with itself
-on all of them. The ports skip it (`--skip-slice 6`) until the Rust port's CRAM input is on main. Then go slice 5 and
-minibwa.
+minibwa in the Rust port, byte for byte with lh3/minibwa r429 (the version GenACGT ships) and no slower than it. The Go
+port's slices 5 and 6 after that.
