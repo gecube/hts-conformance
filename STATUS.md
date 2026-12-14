@@ -187,10 +187,12 @@ CI runs it). Reproduced on the way: indel lines carry the BQBZ/MQSBZ of the last
 (bcf_call_combine only computes them for SNPs), and SEQ-less reads take their qualities from mplp_func's `_Q`
 placeholder tag.
 
-On x86-64 (the Linux CI) bcftools 1.25 itself computes BAQ differently from arm64: a read whose base qualities the
-overlapping-mate tweak set to 0 has alignment likelihood 0, probaln_glocal's `(int)(Pr1 + .499)` of +inf is INT_MIN
-there (cvttsd2si) and sam_prob_realn takes it for a failure, so that read keeps its qualities; on arm64 it saturates
-to INT_MAX and BAQ is applied. The port follows the CPU it is built for (samtools-rs 0ca47a7).
+On x86-64 (the Linux CI) bcftools 1.25 itself computes BAQ differently from arm64. When the overlapping-mate tweak
+leaves 15 or more quality-0 bases in a homopolymer, a row of probaln_glocal's forward matrix is exactly 0 and Pr1 is
+NaN. `(int)(Pr1 + .499)` of NaN is INT_MIN on x86-64 (cvttsd2si) and sam_prob_realn takes it for a failure, so that
+read keeps its qualities; on arm64 (fcvtzs) it is 0 and BAQ is applied from NaN, setting the read's qualities to 0.
+htslib develop is the same; htslib PR #2222 makes it INT_MIN on both. The port follows the CPU it is built for
+(samtools-rs 0ca47a7).
 
 ## Next
 
