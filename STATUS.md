@@ -192,7 +192,7 @@ leaves 15 or more quality-0 bases in a homopolymer, a row of probaln_glocal's fo
 NaN. `(int)(Pr1 + .499)` of NaN is INT_MIN on x86-64 (cvttsd2si) and sam_prob_realn takes it for a failure, so that
 read keeps its qualities; on arm64 (fcvtzs) it is 0 and BAQ is applied from NaN, setting the read's qualities to 0.
 htslib develop is the same; htslib PR #2222 makes it INT_MIN on both. The port follows the CPU it is built for
-(samtools-rs 0ca47a7).
+(samtools-rs 0ca47a7). The proof and the repro: `findings/upstream/htslib/baq-nan-arm64/`.
 
 ## Next
 

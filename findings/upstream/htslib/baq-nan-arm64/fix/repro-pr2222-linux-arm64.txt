@@ -1,0 +1,2 @@
+Linux aarch64, cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+probaln_glocal() = -2147483648 (INT_MIN, failure); Pr1 = nan

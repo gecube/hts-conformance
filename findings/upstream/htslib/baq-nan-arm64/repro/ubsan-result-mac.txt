@@ -1,0 +1,2 @@
+src/htslib-1.25/probaln.c:284:14: runtime error: nan is outside the range of representable values of type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior src/htslib-1.25/probaln.c:284:14 

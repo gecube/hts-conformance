@@ -1,0 +1,12 @@
+--- a/probaln.c	2026-12-14 01:02:37
++++ b/probaln.c	2026-12-14 01:02:37
+@@ -281,6 +281,9 @@
+             if (p < 1e-100) Pr1 += -4.343 * log(p), p = 1.;
+         }
+         Pr1 += -4.343 * log(p * l_ref * l_query);
++        // A zero likelihood makes Pr1 NaN or +inf, which cannot be converted to int
++        if (!(Pr1 + .499 < INT_MAX))
++            goto fail;
+         Pr = (int)(Pr1 + .499);
+         if (!is_backward) { // skip backward and MAP
+             free(f); free(s); free(qual);

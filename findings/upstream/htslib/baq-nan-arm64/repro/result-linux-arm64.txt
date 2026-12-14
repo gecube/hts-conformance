@@ -1,0 +1,2 @@
+Linux aarch64, cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+probaln_glocal() = 0, state[0] = -1, q[0] = 0; Pr1 = nan

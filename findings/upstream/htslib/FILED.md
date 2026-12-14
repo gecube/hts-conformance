@@ -3,3 +3,4 @@
 - htslib-mt-header-hang.md: https://github.com/samtools/htslib/issues/2234
 - htslib/vcf44-explicit-unphased-missing.md: https://github.com/samtools/htslib/issues/2235
 - htslib/faidx-spaces-in-sequence-lines.md: https://github.com/samtools/htslib/issues/2236
+- htslib/baq-nan-arm64/: a comment on https://github.com/samtools/htslib/pull/2222 (14 Dec 2026): https://github.com/samtools/htslib/pull/2222#issuecomment-7683497155
