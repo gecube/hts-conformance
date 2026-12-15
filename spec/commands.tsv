@@ -67,6 +67,32 @@ eof_flagstat	1	noeof	files_err	flagstat {in}
 eof_index	1	noeof	files_err	index -o {o:x.bai} {in}
 eof_idxstats	1	noeof	files_err	idxstats {in}
 eof_quickcheck	1	noeof	files_err	quickcheck -v {in}
+# Stdin ("-"): idxstats finds no index for it (idx_find_and_load's error, "reverting to slow method", which reads on
+# from the same handle); quickcheck checks the EOF block of a file redirected to stdin but not of a pipe, -vvv
+# printing each step (-vvvv also htslib's warnings).
+idxstats_stdin	1	all	files_err	idxstats - <{in}
+idxstats_pipe	1	all	files_err	idxstats - <|{in}
+idxstats_stdin_bad	1	bad	exit	idxstats - <{in}
+eof_idxstats_pipe	1	noeof	files_err	idxstats - <|{in}
+quickcheck_v_stdin	1	every	stdout	quickcheck -v - <{in}
+quickcheck_vvv_stdin	1	every	files_err	quickcheck -vvv - <{in}
+quickcheck_vvv_pipe	1	every	files_err	quickcheck -vvv - <|{in}
+eof_quickcheck_vvvv_stdin	1	noeof	files_err	quickcheck -vvvv - <{in}
+# --verbosity N (sam_global_opt: hts_verbose = N): 0 silences htslib's errors and warnings, 1 keeps the errors, 4 adds
+# its [I::] lines (the index lookup's "Using alignment file"); a negative level lets everything through (hts_log
+# compares it as an enum, unsigned). Not a whole int: "Invalid verbosity value." and the usage. quickcheck has no
+# --verbosity (it sets hts_verbose 0 itself).
+verbosity0_view_c	1	all	files_err	view --verbosity 0 -c {in}
+verbosity4_idxstats	1	indexed	files_err	idxstats --verbosity 4 {in}
+verbosity_bad	1	all	exit	view --verbosity 1x -c {in}
+quickcheck_verbosity	1	all	exit	quickcheck --verbosity 0 {in}
+eof_verbosity0_view_c	1	noeof	files_err	view --verbosity 0 -c {in}
+eof_verbosity1_view_c	1	noeof	files_err	view --verbosity 1 -c {in}
+eof_verbosity1_pipe	1	noeof	files_err	view --verbosity=1 -c - <|{in}
+eof_verbosity3_flagstat	1	noeof	files_err	flagstat --verbosity 3 {in}
+eof_verbosity0_idxstats_stdin	1	noeof	files_err	idxstats --verbosity 0 - <{in}
+eof_verbosity4_idxstats_stdin	1	noeof	files_err	idxstats --verbosity 4 - <{in}
+eof_verbosityneg_view_region	1	noeof	files_err	view --verbosity -1 -c {in} {region}
 sam_view_h	1	samall	stdout	view -h --no-PG {in}
 sam_view_c	1	samall	stdout	view -c -F 0x904 {in}
 sam_view_b	1	samall	out_bam	view -b --no-PG -o {out} {in}
@@ -83,6 +109,8 @@ sam_idxstats	1	samall	stdout	idxstats {in}
 sam_flagstat	1	samall	stdout	flagstat {in}
 sam_flagstat_threads	1	samall	stdout	flagstat -@ 4 {in}
 sam_quickcheck_v	1	samall,sambad	files_err	quickcheck -v {in}
+sam_idxstats_pipe	1	samall	files_err	idxstats - <|{in}
+sam_quickcheck_vvv_stdin	1	samall,sambad	files_err	quickcheck -vvv - <{in}
 sam_bad_view	1	sambad	files_err	view -h --no-PG {in}
 sam_bad_view_threads	1	sambad	files_err	view -@ 2 -h --no-PG {in}
 sam_bad_view_c	1	sambad	files_err	view -c {in}
@@ -112,6 +140,7 @@ sort_l1_stdin	2	all	out_bam	sort -l 1 --no-PG -o {out} - <{in}
 sort_u_stdout	2	all	stdout_bam	sort -u --no-PG {in}
 sort_pg	2	synth	stdout_bam	sort {in}
 sort_tmpfiles	2	synth	out_bam	sort -m 1M -T {tmp} --no-PG -o {out} {in}
+sort_tmpfiles_verbosity1	2	synth	files_err	sort --verbosity 1 -m 1M -T {rtmp} --no-PG -o {o:s.bam} {in}
 sort_mem_bounded	2	synth	out_bam_rss	sort -m 50M -T {tmp} --no-PG -o {out} {in}
 sort_name_mem_bounded	2	synth	out_bam_rss	sort -n -m 50M -T {tmp} --no-PG -o {out} {in}
 sort_threads_mem_bounded	2	synth	out_bam_rss	sort -@ 4 -m 50M -T {tmp} --no-PG -o {out} {in}
@@ -397,6 +426,10 @@ cram_index	6	cram	copy_crai	index {in}
 cram_idxstats	6	cramidx	stdout	idxstats {in}
 cram_flagstat	6	cram,cramself	stdout	flagstat {in}
 cram_quickcheck	6	cram,cramself	stdout	quickcheck -v {in}
+cram_idxstats_stdin	6	cram	files_err	idxstats - <{in}
+cram_quickcheck_vvv_stdin	6	cram,cramself	files_err	quickcheck -vvv - <{in}
+cram_quickcheck_vvv_pipe	6	cram,cramself	files_err	quickcheck -vvv - <|{in}
+cram_eof_quickcheck_vvvv_stdin	6	cramnoeof	files_err	quickcheck -vvvv - <{in}
 cram_collate_fastq	6	cram	files	collate -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
 cram_collate_fastq_self	6	cramself	files	collate -u -O {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
 cram_unpack_part	6	cram	files	view -u -e '((pos < mpos) * pos + (pos >= mpos) * mpos) % 100 < 50' -T {ref} {in} | collate -u -O -n 4 - {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 /dev/null -s {o:s.fq.gz} -
