@@ -545,6 +545,11 @@ def compare(case, o, p):
         return files_diff(o["stdout"], p["stdout"])
     if mode == "copy_bam":  # the command rewrote its (cloned) input in place: compare it decoded
         return decoded_diff(o["in_path"], p["in_path"])
+    if mode == "files_bytes":  # stdout, and every file the command left in its directory, byte for byte
+        why = files_diff(o["stdout"], p["stdout"])
+        if why:
+            return "stdout: " + why
+        return dir_bytes_diff(o, p)
     if mode in ("files", "files_err"):  # stdout, and every file the command left in its directory
         why = files_diff(o["stdout"], p["stdout"])
         if why:
@@ -568,6 +573,24 @@ def gunzip_to(path, dst):
     with open(dst, "wb") as f:
         subprocess.run(["gzip", "-dc", path], stdout=f, stderr=subprocess.DEVNULL)
     return dst
+
+
+def dir_bytes_diff(o, p):
+    """Every file the command left in its directory: the same names, each byte-identical (the BGZF blocks too, so the
+    compression level and block layout count)."""
+    skip = {"stdout", os.path.basename(o["in_path"])}
+    lo = sorted(f for f in os.listdir(o["work"]) if f not in skip and not f.endswith("~"))
+    lp = sorted(f for f in os.listdir(p["work"]) if f not in skip and not f.endswith("~"))
+    if lo != lp:
+        return f"files differ: oracle {lo} port {lp}\n"
+    for name in lo:
+        a, b = os.path.join(o["work"], name), os.path.join(p["work"], name)
+        if os.path.isdir(a) or os.path.isdir(b):
+            continue
+        why = files_diff(a, b)
+        if why:
+            return f"{name}: " + why
+    return None
 
 
 def dir_diff(o, p):

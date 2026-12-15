@@ -27,6 +27,8 @@
 #   slice 3 compare: files      stdout bytes, and every file left in the run's directory: the same names, BAM
 #                               decoded, gzip/BGZF text decompressed (the container must match), the rest bytes
 #                    files_err  as files, and stderr bytes too (when both fail alike: stdout and stderr)
+#                    files_bytes stdout bytes, and every file left in the run's directory byte for byte (BGZF blocks
+#                               included: the compression level and the block layout count)
 # GenACGT's own calls (Sources/) are the source of these flags; see README.
 view_h	1	every	stdout	view -h --no-PG {in}
 view_H	1	every	stdout	view -H --no-PG {in}
@@ -481,3 +483,59 @@ mb_map_bad	7	mbbad	stdout	minibwa map {ref} {in}
 mb_map_noindex	7	once	exit	minibwa map {data}/mb/missing {data}/mb/se.fq
 mb_usage	7	once	exit	minibwa
 mb_map_usage	7	once	exit	minibwa map
+# Output compression level from the global output options (--output-fmt-option level=N, -O FMT,level=N, the profiles
+# fast/normal/small/archive): applied after the file is opened, so it overrides each command's own level flags (-l, -1,
+# -u) wherever they stand; the last option wins; level=10 and above compress as 9; level=-1 is the default. SAM output
+# stays text, but -O sam with a level option is BGZF SAM. A bad value (x, -2, 1k) or an unknown key fails.
+lvl_view_opt	1	synth	files_bytes	view -b --no-PG --output-fmt-option level=1 -o {o:v.bam} {in}
+lvl_view_O	1	synth	files_bytes	view --no-PG -O bam,level=2 -o {o:v.bam} {in}
+lvl_view_O_upper	1	synth	files_bytes	view --no-PG -O BAM,LEVEL=3 -o {o:v.bam} {in}
+lvl_view_u	1	synth	stdout	view -u --no-PG --output-fmt-option level=5 {in}
+lvl_view_1_after	1	synth	files_bytes	view --no-PG --output-fmt-option level=5 -1 -o {o:v.bam} {in}
+lvl_view_0	1	synth	files_bytes	view -b --no-PG --output-fmt-option level=0 -o {o:v.bam} {in}
+lvl_view_10	1	synth	files_bytes	view -b --no-PG --output-fmt-option level=10 -o {o:v.bam} {in}
+lvl_view_m1	1	synth	files_bytes	view -1 --no-PG --output-fmt-option level=-1 -o {o:v.bam} {in}
+lvl_view_last	1	synth	files_bytes	view --no-PG -O bam,level=2 --output-fmt-option level=4 -o {o:v.bam} {in}
+lvl_view_last_O	1	synth	files_bytes	view --no-PG --output-fmt-option level=4 -O bam,level=2 -o {o:v.bam} {in}
+lvl_view_fast	1	synth	files_bytes	view -b --no-PG --output-fmt-option fast -o {o:v.bam} {in}
+lvl_view_small	1	synth	files_bytes	view --no-PG -O bam,small -o {o:v.bam} {in}
+lvl_view_archive	1	synth	files_bytes	view -b --no-PG --output-fmt-option archive -o {o:v.bam} {in}
+lvl_view_threads	1	synth	files_bytes	view -@ 4 -b --no-PG --output-fmt-option level=1 -o {o:v.bam} {in}
+lvl_view_sam_text	1	synth	files_bytes	view -h --no-PG --output-fmt-option level=5 -o {o:v.sam} {in}
+lvl_view_samgz	1	synth	files_bytes	view -h --no-PG -O sam,level=5 -o {o:v.sam.gz} {in}
+lvl_view_samgz_opt	1	synth	stdout	view --no-PG -O sam --output-fmt-option level=3 {in}
+lvl_view_samgz_threads	1	synth	files_bytes	view -@ 4 -h --no-PG -O sam.gz,level=2 -o {o:v.sam.gz} {in}
+lvl_view_bad_x	1	synth	exit	view -b --output-fmt-option level=x {in}
+lvl_view_bad_m2	1	synth	exit	view -b --output-fmt-option level=-2 {in}
+lvl_view_bad_O	1	synth	exit	view -O bam,level=1k {in}
+lvl_view_bad_key	1	synth	exit	view -b --output-fmt-option nosuchopt=1 {in}
+lvl_sort	2	synth	files_bytes	sort --no-PG --output-fmt-option level=1 -o {o:s.bam} {in}
+lvl_sort_l_after	2	synth	files_bytes	sort --no-PG --output-fmt-option level=5 -l 3 -o {o:s.bam} {in}
+lvl_sort_u	2	synth	stdout	sort -u --no-PG --output-fmt-option level=2 {in}
+lvl_sort_O	2	synth	files_bytes	sort --no-PG -O bam,level=1 -o {o:s.bam} {in}
+lvl_sort_tmpfiles	2	synth	files_bytes	sort -m 1M -T {rtmp} -@ 4 --no-PG --output-fmt-option level=1 -o {o:s.bam} {in}
+lvl_sort_sam	2	synth	files_bytes	sort --no-PG --output-fmt-option level=5 -o {o:s.sam} {in}
+lvl_sort_samgz	2	synth	files_bytes	sort --no-PG -O sam,level=4 -o {o:s.sam} {in}
+lvl_sort_bad	2	synth	exit	sort --output-fmt-option level=x -o {o:s.bam} {in}
+lvl_merge	2	lanes	files_bytes	merge --no-PG -l 3 --output-fmt-option level=5 -o {o:m.bam} {in} {in2}
+lvl_merge_u	2	lanes	stdout	merge -u --no-PG --output-fmt-option level=1 -o - {in} {in2}
+lvl_merge_O	2	lanes	files_bytes	merge --no-PG -O bam,level=1 -o {o:m.bam} {in} {in2}
+lvl_merge_samgz	2	lanes	files_bytes	merge --no-PG -O sam,level=2 -o {o:m.sam} {in} {in2}
+lvl_collate	3	pe	stdout	collate -O --no-PG --output-fmt-option level=6 {in} {tmp}
+lvl_collate_l	3	pe	files_bytes	collate --no-PG -l 9 --output-fmt-option level=2 -o {o:c.bam} {in} {rtmp}
+lvl_collate_u	3	pe	stdout	collate -u -O --no-PG --output-fmt-option level=4 {in} {tmp}
+lvl_collate_O	3	pe	files_bytes	collate --no-PG --output-fmt bam,level=0 -o {o:c.bam} {in} {rtmp}
+lvl_collate_samgz	3	pe	files_bytes	collate --no-PG --output-fmt sam,level=3 -o {o:c.sam} {in} {rtmp}
+lvl_fixmate	3	pe	files_bytes	fixmate -m --no-PG --output-fmt-option level=1 {in} {o:f.bam}
+lvl_fixmate_u	3	pe	stdout	fixmate -m -u --no-PG --output-fmt-option level=3 {in} -
+lvl_fixmate_O	3	pe	files_bytes	fixmate -@ 4 --no-PG -O BAM,level=9 {in} {o:f.bam}
+lvl_fixmate_samgz	3	pe	stdout	fixmate --no-PG -O sam,level=1 {in} -
+lvl_markdup	3	md	files_bytes	markdup --no-PG --output-fmt-option level=1 {in} {o:x.bam}
+lvl_markdup_u	3	md	files_bytes	markdup -u --no-PG --output-fmt-option level=6 {in} {o:x.bam}
+lvl_markdup_genacgt	3	md	files_bytes	markdup -@ 2 --output-fmt-option level=1 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
+lvl_markdup_O	3	md	files_bytes	markdup --no-PG -O bam,level=2 {in} {o:x.bam}
+lvl_markdup_samgz	3	md	stdout	markdup --no-PG -O sam,level=1 {in} -
+lvl_markdup_bad	3	md	exit	markdup --output-fmt-option level=x {in} {o:x.bam}
+lvl_import	3	fastq	stdout	import -u --no-PG --output-fmt-option level=1 {in}
+lvl_import_O	3	fastq	files_bytes	import --no-PG -O bam,level=2 -o {o:i.bam} {in}
+lvl_import_samgz	3	fastq	stdout	import --no-PG -O sam,level=1 {in}
