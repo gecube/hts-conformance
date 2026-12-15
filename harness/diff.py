@@ -2,13 +2,15 @@
 each port, and compares them as the spec says.
 
 Usage: python3 -I harness/diff.py [--impl rs,go | --impl NAME=PATH,...] [--case REGEX] [--file REGEX] [--slice N]
-                                  [--jobs N] [--timeout S] [--max-files N] [--shard I/N] [--list] [--bench]
+                                  [--jobs N] [--timeout S] [--max-files N] [--shard I/N] [--list] [--bench] [--quiet]
 Ports are found in sibling checkouts, ../samtools-rs/target/release/samtools (rs) and ../samtools-go/bin/samtools (go),
 or at SAMTOOLS_RS / SAMTOOLS_GO. `--impl NAME=PATH` tests any other samtools-compatible binary under that name.
 `--shard I/N` runs every N-th input from the I-th, so that N CI jobs split one run between them.
 Failures go to harness/out/failures/<impl>/<case>/<kind>_<input>.txt (command, exit codes, a diff); a summary to harness/out/summary-<impls>.json.
 Progress goes to stderr: on a terminal one line redrawn in place, elsewhere (a CI log) a line every 30 s; each
-unexpected failure is named as it happens. The table at the end goes to stdout.
+unexpected failure is named as it happens. The table at the end goes to stdout. `--quiet` drops the progress and
+the table's passing rows, leaving the FAIL lines, the rows with unexpected failures and the total (for logs read
+by an agent).
 """
 import argparse
 import concurrent.futures as cf
@@ -707,10 +709,12 @@ class Progress:
     is estimated from the pace of the part under way."""
     PERIOD = 30
     WIDTH = 24
+    QUIET_FAILS = 20  # with --quiet, FAIL lines beyond this many are only counted
 
-    def __init__(self, small, big):
+    def __init__(self, small, big, quiet=False):
         self.small, self.big, self.total = small, big, small + big
         self.done = self.failed = 0
+        self.quiet = quiet
         self.tty = sys.stderr.isatty()
         self.started = self.part_started = self.shown = time.monotonic()
 
@@ -749,7 +753,13 @@ class Progress:
             self.part_started = now
         for f in failures:
             self.failed += 1
+            if self.quiet and self.failed > self.QUIET_FAILS:
+                continue
             sys.stderr.write(("\r\033[K" if self.tty else "") + "FAIL " + f + "\n")
+        if self.quiet:
+            if self.done == self.total and self.failed > self.QUIET_FAILS:
+                sys.stderr.write(f"... {self.failed - self.QUIET_FAILS} more FAIL lines not shown (harness/out/failures)\n")
+            return
         if self.done == self.total or now - self.shown >= (0.25 if self.tty else self.PERIOD):
             self.shown = now
             self.show(now)
@@ -766,6 +776,8 @@ def main():
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--max-files", type=int, help="at most N inputs per case (quick runs)")
     ap.add_argument("--shard", help="I/N: every N-th input from the I-th (N CI jobs split one run)")
+    ap.add_argument("--quiet", action="store_true",
+                    help="no progress, and of the per-case table only the cases with unexpected failures; FAIL lines and the total as usual")
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--bench", action="store_true", help="time each case on synth_big only, 3 runs, median")
     a = ap.parse_args()
@@ -827,7 +839,7 @@ def main():
     print((f"shard {a.shard}: " if a.shard else "") + f"{len(work):,} inputs, each run by C and by {', '.join(impls)}, "
           + f"{jobs} at a time" + (f"; the {len(large):,} over 50 MB one at a time at the end" if large else ""),
           file=sys.stderr, flush=True)
-    progress = Progress(len(small), len(large))
+    progress = Progress(len(small), len(large), a.quiet)
     def results():
         # Small inputs side by side, taken as they finish; inputs over 50 MB one at a time (each run holds its outputs
         # on disk).
@@ -872,6 +884,8 @@ def main():
             med = lambda xs: sorted(xs)[len(xs) // 2]
             c0 = med(times[cid]["c"])
             extra = f"   C {c0:.2f}s " + " ".join(f"{k} {med(times[cid][k]) / c0:.2f}x" for k in impls)
+        if a.quiet and all(tally[cid][k][0] + tally[cid][k][2] == tally[cid][k][1] for k in impls):
+            continue
         print(f"{cid:<{w}}  " + "  ".join(cells) + extra)
     totals = {k: [sum(tally[c][k][i] for c in tally) for i in range(3)] for k in impls}
     print("total  " + "  ".join(f"{k}: {ok}/{n}" + (f" ({kn} known)" if kn else "") for k, (ok, n, kn) in totals.items())
