@@ -1,7 +1,8 @@
 # The contract both ports are held to: each line is one command as the harness runs it, on each input of a set.
 # Columns: id <TAB> slice <TAB> inputs <TAB> compare <TAB> args
 #   inputs:  all (every corpus BAM but bad/), indexed (has .bai), bad (damaged files), every (all + bad), synth,
-#            lanes (two sorted BAMs split by read group: {in} and {in2}), fasta (every FASTA), fasta_indexed (has .fai)
+#            lanes (two sorted BAMs split by read group: {in} and {in2}), fasta (every FASTA), fasta_indexed (has .fai),
+#            noeof (BAMs without their EOF block, indexed; noeofref: the one with a reference, {ref})
 #   compare: stdout      stdout bytes and exit code must equal the oracle's
 #            exit        exit code only
 #            out_bam     {out} decoded by the oracle (view -h --no-PG) must equal; exit codes equal
@@ -12,7 +13,8 @@
 #            copy_bam    {in} is a private copy the command rewrites in place; decoded, it must equal
 #            out_bam_rss as out_bam, and the port's peak RSS at most 2x the oracle's + 64 MiB (memory options are kept)
 #   args:    {in} input, {out} output path, {region} each region the harness derives, {regions2} two overlapping
-#            regions; "<{in}" feeds the file on stdin; {in2} the second lane; {tmp} a temp-file prefix (sort -T);
+#            regions; "<{in}" feeds the file on stdin, "<|{in}" through a pipe (it cannot seek); {in2} the second
+#            lane; {tmp} a temp-file prefix (sort -T);
 #            {hdr} the input's header plus one @CO line; {names} a read-name list (every 5th name and one missing)
 #            {tab} a TAB character; {o:NAME} an output file NAME and {rtmp} a temp-file prefix, both relative to the run's own directory, so
 #            @PG CL and markdup's COMMAND line are the same for every implementation; {data} the corpus directory.
@@ -22,7 +24,7 @@
 #            sets join with commas (all,pe).
 #   slice 3 compare: files      stdout bytes, and every file left in the run's directory: the same names, BAM
 #                               decoded, gzip/BGZF text decompressed (the container must match), the rest bytes
-#                    files_err  as files, and stderr bytes too
+#                    files_err  as files, and stderr bytes too (when both fail alike: stdout and stderr)
 # GenACGT's own calls (Sources/) are the source of these flags; see README.
 view_h	1	every	stdout	view -h --no-PG {in}
 view_H	1	every	stdout	view -H --no-PG {in}
@@ -48,6 +50,21 @@ flagstat	1	all	stdout	flagstat {in}
 flagstat_threads	1	all	stdout	flagstat -@ 4 {in}
 quickcheck_v	1	every	stdout	quickcheck -v {in}
 quickcheck	1	every	exit	quickcheck {in}
+# Inputs without their EOF block (noeof, corpus/gen.sh), stderr compared: htslib's "EOF marker is absent" comes from
+# bam_hdr_read (bgzf_check_EOF, on a file that can seek, stdin redirected from a file too) and from bgzf_read_block at
+# the end of the data when the check could not look ("<|{in}": a pipe) and the last block was not empty.
+eof_view	1	noeof	files_err	view -h --no-PG {in}
+eof_view_c	1	noeof	files_err	view -c {in}
+eof_view_threads	1	noeof	files_err	view -@ 4 -c {in}
+eof_view_stdin	1	noeof	files_err	view -c - <{in}
+eof_view_pipe	1	noeof	files_err	view -h --no-PG - <|{in}
+eof_view_pipe_threads	1	noeof	files_err	view -@ 4 -c - <|{in}
+eof_view_pipe_H	1	noeof	files_err	view -H --no-PG - <|{in}
+eof_view_region	1	noeof	files_err	view -c {in} {region}
+eof_flagstat	1	noeof	files_err	flagstat {in}
+eof_index	1	noeof	files_err	index -o {o:x.bai} {in}
+eof_idxstats	1	noeof	files_err	idxstats {in}
+eof_quickcheck	1	noeof	files_err	quickcheck -v {in}
 view_h_pg	2	all	stdout	view -h {in}
 view_N	2	all	stdout	view -N {names} {in}
 view_u_F900_N_stdin	2	all	stdout_bam	view -u -F 0x900 -N {names} - <{in}
@@ -305,6 +322,8 @@ call_clinvar	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a
 call_am	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy GRCh38 -Ov
 call_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy-file {gx_ploidy} -S {gx_sm_m} -Ov
 call_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
+# A BAM without its EOF block (noeofref: with its reference), stderr compared: the warning comes from mpileup's header read.
+eof_mpileup	5	noeofref	files_err	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
 # Slice 5, one process: the same pipelines; a port runs them as `bcftools mpileup-call <mpileup args> -- <call args>`
 # (harness/diff.py fuse_args), the oracle as the pipe; the output and the exit codes (fuse_code) must agree.
 fuse_gvcf_m	5	mp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
@@ -319,7 +338,8 @@ fuse_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -
 # Slice 6: CRAM input (GenACGT reads lab CRAMs: collate | fastq to align again, view, index, mpileup).
 #   inputs:  cram (each CRAM with the reference it was written against, {ref}), cramself (CRAMs that decode without a
 #            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM),
-#            crampe, crammd (slice 3's pe and md BAMs as CRAM without a reference)
+#            crampe, crammd (slice 3's pe and md BAMs as CRAM without a reference), cramnoeof (cut at a container
+#            boundary, with their reference and a .crai each)
 #   compare: copy_crai  {in} is a private copy; the {in}.crai it writes must be byte-identical
 cram_view_h	6	cram	stdout	view -h --no-PG -T {ref} {in}
 cram_view	6	cram	stdout	view -T {ref} {in}
@@ -350,6 +370,23 @@ cram_markdup	6	crammd	out_bam	markdup --no-PG {in} {out}
 cram_markdup_genacgt	6	crammd	files	markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
 cram_markdup_pipe	6	crampe	files	fixmate -m -u - - <{in} | sort -u --no-PG - | markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
 fuse_cram_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+# CRAM cut exactly at a container boundary (cramnoeof, corpus/gen.sh, with its reference and a .crai of its own),
+# stderr compared: hts_close warns "EOF marker is absent" when the reading stopped at the end of the file without the EOF
+# container (cram_eof() == 2): from a pipe too, and after a region query that read to the end. With -@ only when not
+# even the first container could be read (the header-only cut): after that, htslib 1.25's decoding threads overwrite
+# that state with 1 (htslib#2238), and the ports keep it so.
+cram_eof_view	6	cramnoeof	files_err	view -h --no-PG -T {ref} {in}
+cram_eof_view_c	6	cramnoeof	files_err	view -c -T {ref} {in}
+cram_eof_view_threads	6	cramnoeof	files_err	view -c -@ 2 -T {ref} {in}
+cram_eof_view_threads_h	6	cramnoeof	files_err	view -@ 4 -h --no-PG -T {ref} {in}
+cram_eof_view_pipe	6	cramnoeof	files_err	view -c -T {ref} - <|{in}
+cram_eof_view_region	6	cramnoeof	files_err	view -c -T {ref} {in} {region}
+cram_eof_flagstat	6	cramnoeof	files_err	flagstat {in}
+cram_eof_flagstat_threads	6	cramnoeof	files_err	flagstat -@ 4 {in}
+cram_eof_index	6	cramnoeof	files_err	index -o {o:x.crai} {in}
+cram_eof_idxstats	6	cramnoeof	files_err	idxstats {in}
+cram_eof_collate_fastq	6	cramnoeof	files_err	collate -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
+cram_eof_mpileup	6	cramnoeof	files_err	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
 # Slice 7: minibwa r429, as GenACGT aligns: `minibwa index REF REF` once (`-l` below 64 GB), then `minibwa map -t N -Y
 #   [-K 50m] -R RG [-H kit card] REF R1 R2`, or one stream of pairs from stdin.
 #   inputs:  mbref (FASTA to index), mbpe (R1 {in} with R2 {mate}, the index {ref}), mbse (single-end and long reads),

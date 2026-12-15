@@ -1,4 +1,4 @@
-# Status (14 December 2026, slices 1 to 6)
+# Status (15 December 2026, slices 1 to 6)
 
 ## Slice 1: view, index, idxstats, flagstat, quickcheck
 
@@ -269,6 +269,29 @@ The port refuses `map --meth`, `-f` (PAF), `--chain-only`, `index --meth` and th
 and `version`. Reproduced as the C has them (found on the way): `index -l` on a genome under 8 bases or of 9 fails
 (exit 1 or SIGSEGV) after writing the .l2b; three reads in a row with one name abort (map-main.c:144); an unreadable read
 file exits 0 with the SAM header written; of several `-H`, only the last counts; `--kalloc` without a value crashes.
+
+## Inputs without their EOF block (15 December 2026)
+
+htslib warns "EOF marker is absent" from three places, and samtools 1.25 prints each in its own circumstances:
+`[W::bam_hdr_read] ... probably truncated` when a BAM that can seek (stdin redirected from a file too) lacks the
+28-byte EOF block, once per header read, whatever the command (quickcheck sets hts_verbose 0 and prints none);
+`[W::bgzf_read_block] ... may be truncated` when that check could not look (a pipe) and the data ends after a block
+that was not empty, so not after `view -H` (the same for BGZF text, a BGZF FASTA being indexed, and bcftools commands
+that do not open through the synced reader, which checks first with its own warning); `[W::hts_close] ... probably
+truncated` when the reading of a CRAM stopped at the end of the file without the EOF container, from a pipe too and
+after a region query that read to the end, but with `-@` only when not even the first container could be read
+(htslib#2238). The corpus has `noeof/` (synth/small.bam, a header-only BAM, small.bam ending in an empty block that is
+not the EOF block, mp/synth_M.bam; each indexed as cut) and `cram/noeof/` (ce#1000 cut at a container boundary,
+without its EOF container in CRAM 3.0 and 2.1, and with its header only), from `corpus/gen.sh eof`. 126 cases compare
+stderr (`files_err`, which now also compares stdout and stderr when both sides fail alike, quickcheck's report), and
+`<|{in}` feeds an input through a pipe: 64 in slice 1 (`eof_*`: view, view -c, `-@ 4`, stdin, pipe, pipe with
+threads, `view -H` from a pipe, regions, flagstat, index, idxstats, quickcheck), 1 in slice 5 (mpileup), 61 in slice 6
+(`cram_eof_*`: the same and collate | fastq, threads, mpileup). The oracle against itself: 126/126.
+
+| Port | Slice 1 | Slice 5 | Slice 6 | Before |
+|---|---|---|---|---|
+| rs | 64/64 | 1/1 | 61/61 | 27/126: no warning at all |
+| go | 64/64 | not ported | not ported | 54/64: no warning from a pipe, and one in quickcheck |
 
 ## Next
 

@@ -95,9 +95,10 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 to 7 pass in the Rust port: 111,609 comparisons on macOS (14 December 2026), 15 of them known differences where
+Slices 1 to 7 pass in the Rust port: 111,735 comparisons on macOS (15 December 2026), 15 of them known differences where
 samtools or bcftools themselves misbehave (`spec/known.tsv`); the Go port passes slices 1 to 4. CI runs every slice on
-macOS and Linux.
+macOS and Linux. Inputs without their EOF block (BAM, and CRAM cut at a container boundary) have cases of their own that
+compare stderr, so htslib's "EOF marker is absent" warnings are held to as well.
 
 - Slice 1: `view`, `index`, `idxstats`, `flagstat`, `quickcheck`.
 - Slice 2: `sort`, `merge`, `cat`, `reheader`, `faidx`, and `view -N`/`-e`/`@PG`.

@@ -134,6 +134,10 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] == sel]
     if sel in ("mbref", "mbpe", "mbse", "mbil", "mbbad"):  # slice 7: FASTA to index; reads with the index ({ref})
         return [m for m in manifest if m["kind"] == sel]
+    if sel in ("noeof", "cramnoeof"):  # BAM, and CRAM cut at a container boundary, without the EOF block; indexed
+        return [m for m in manifest if m["kind"] == sel]
+    if sel == "noeofref":  # the BAM without its EOF block that has a reference ({ref}), for mpileup
+        return [m for m in manifest if m["kind"] == "noeof" and m["path2"]]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":
@@ -257,7 +261,11 @@ def run(binary, args, m, work, timeout, shared, copy):
     of its input (a clone where the filesystem can) when it writes beside or into it."""
     inp = m["path"]
     stdin_path = None
-    if " <{in}" in args:
+    stdin_pipe = False
+    if " <|{in}" in args:  # the file through a pipe, which cannot seek, as `cat {in} |` gives it
+        args = args.replace(" <|{in}", "")
+        stdin_path, stdin_pipe = inp, True
+    elif " <{in}" in args:
         args = args.replace(" <{in}", "")
         stdin_path = inp
     in_path = inp
@@ -293,8 +301,9 @@ def run(binary, args, m, work, timeout, shared, copy):
     argv = [binary] + stages[0]
     t = time.monotonic()
     procs, errs, readers = [], [], []
+    feeder = None
     with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin, open(stdout_path, "wb") as so:
-        prev = stdin
+        prev = subprocess.PIPE if stdin_pipe else stdin
         for i, st in enumerate(stages):
             last = i == len(stages) - 1
             # argv[0] is the tool's own name for every implementation: samtools writes argv[0] into @PG CL.
@@ -305,7 +314,10 @@ def run(binary, args, m, work, timeout, shared, copy):
                 exe = os.path.join(os.path.dirname(binary), tool)
             p = subprocess.Popen([tool] + st, executable=exe, stdin=prev, stdout=so if last else subprocess.PIPE,
                                  stderr=subprocess.PIPE, cwd=work)
-            if prev is not stdin:
+            if i == 0 and stdin_pipe:
+                feeder = threading.Thread(target=feed, args=(stdin, p.stdin))
+                feeder.start()
+            elif prev is not stdin:
                 prev.close()  # the next stage holds it now
             prev = p.stdout
             procs.append(p)
@@ -326,12 +338,27 @@ def run(binary, args, m, work, timeout, shared, copy):
         timer.cancel()
         for r in readers:
             r.join()
+        if feeder:
+            feeder.join()
     code = "timeout" if killed else (codes[0] if len(codes) == 1 else tuple(codes))
     secs = time.monotonic() - t
     stderr = b"".join(e[0] if e else b"" for e in errs)
     return dict(code=code, stdout=stdout_path, stderr=stderr, out=out_path, in_path=in_path,
                 argv=[binary] + [x for st in stages for x in (["|"] if st is not stages[0] else []) + st],
                 secs=secs, rss=rss, work=work)
+
+
+def feed(src, pipe):
+    """Writes a file into a pipe to a command's stdin, until the end or until the command stops reading."""
+    try:
+        shutil.copyfileobj(src, pipe, 1 << 16)
+    except OSError:  # BrokenPipeError: it exited without reading everything (view -H)
+        pass
+    finally:
+        try:
+            pipe.close()
+        except OSError:
+            pass
 
 
 def first_difference(fa, fb, chunk=1 << 20):
@@ -461,6 +488,12 @@ def compare(case, o, p):
     if o["code"] != p["code"]:
         return f"exit oracle={o['code']} port={p['code']}\n--- port stderr:\n{p['stderr'][-2000:].decode('latin-1')}"
     if o["code"] not in (0, (0,) * len(o["code"]) if isinstance(o["code"], tuple) else 0):
+        if mode == "files_err":  # both failed alike: what they printed (quickcheck's report) must still agree
+            why = files_diff(o["stdout"], p["stdout"])
+            if why:
+                return "stdout: " + why
+            if o["stderr"] != p["stderr"]:
+                return "stderr differs\n" + text_diff(o["stderr"], p["stderr"])
         return None  # both failed alike; nothing more to compare
     if mode == "stdout":
         return files_diff(o["stdout"], p["stdout"])

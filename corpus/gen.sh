@@ -4,6 +4,7 @@
 #   sorted/  the same, coordinate-sorted and indexed (.bai), where sorting and BAI indexing succeed
 #   synth/   synthetic BAMs (corpus/synth.py): small.bam (10k reads) and big.bam (SYNTH_N reads, default 1M), sorted + .bai
 #   bad/     damaged files for quickcheck and error paths
+#   noeof/   BAMs without their EOF block (and cram/noeof/: CRAMs cut at a container boundary), for htslib's warning
 #   manifest.tsv  name, path, kind, indexed
 #   pe/ md/  paired-end synthetic BAMs (synth_pe.py) as an aligner writes them, and markdup-ready (fixmate -m, sorted)
 #   fastq/   FASTQ for import (synth_fq.py, and samtools' own test FASTQ)
@@ -12,6 +13,7 @@
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
 # `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
 # `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
+# `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
 setopt pipefail null_glob
 here=${0:A:h}
@@ -259,6 +261,43 @@ if [[ -f $data/mp/pairs.txt ]]; then
 fi
 fi
 
+# Inputs without their EOF block, for the warnings htslib prints about it ("EOF marker is absent"; the eof_ cases).
+# noeof/ (BAM, slices 1 and 5), each indexed by the oracle as it is:
+#   small.bam, header_only.bam  synth/small.bam and bad/header_only.bam without their last 28 bytes, the BGZF EOF block
+#   empty_block.bam             small.bam ending in an empty block that is not the EOF block (stored, 31 bytes):
+#                               bgzf_check_EOF finds no EOF block, yet the data ends on an empty block
+#   mp_synth_M.bam              mp/synth_M.bam without its EOF block; the manifest gives mp/synth.fa as its reference
+# cram/noeof/ (CRAM, slice 6), cut exactly at a container boundary, each indexed by the oracle as it is
+# (noeofrefs.txt, all with cram/ce.fa): ce#1000 with 7 records a slice and 5 slices a container cut where its 13th
+# container starts (420 of 1000 records) and without its 38-byte EOF container; ce#1000 as CRAM 2.1 without its
+# 30-byte EOF container; ce#1000 cut where its first container starts (the header only).
+if [[ $part == all || $part == eof ]]; then
+rm -rf "$data/noeof" && mkdir -p "$data/noeof"
+cut_eof() { head -c $(($(size_of "$1") - $2)) "$1" > "$3"; }  # cut_eof IN BYTES OUT: IN without its last BYTES
+cut_eof "$data/synth/small.bam" 28 "$data/noeof/small.bam"
+cut_eof "$data/bad/header_only.bam" 28 "$data/noeof/header_only.bam"
+{ cat "$data/noeof/small.bam"
+  print -rn -- $'\x1f\x8b\x08\x04\0\0\0\0\0\xff\x06\0BC\x02\0\x1e\0\x01\0\0\xff\xff\0\0\0\0\0\0\0\0'
+} > "$data/noeof/empty_block.bam"
+[[ -f $data/mp/synth_M.bam ]] && cut_eof "$data/mp/synth_M.bam" 28 "$data/noeof/mp_synth_M.bam"
+for f in $data/noeof/*.bam; do "$S" index "$f" 2>/dev/null; done
+fi
+if [[ $part == all || $part == slice6 || $part == eof ]] && [[ -f $data/cram/ce.fa ]]; then
+n=$data/cram/noeof
+rm -rf "$n" && mkdir -p "$n"
+ms=$data/cram/ce#1000.ms.cram
+head -c "$(gzip -dc "$ms.crai" | awk '{print $4}' | uniq | sed -n 13p)" "$ms" > "$n/ce#1000.ms.cut13.cram"
+head -c "$(gzip -dc "$ms.crai" | awk '{print $4}' | uniq | sed -n 1p)" "$ms" > "$n/ce#1000.ms.header.cram"
+head -c $(($(size_of "$ms") - 38)) "$ms" > "$n/ce#1000.ms.noeof.cram"
+v21=$data/cram/ce#1000.v21.cram
+head -c $(($(size_of "$v21") - 30)) "$v21" > "$n/ce#1000.v21.noeof.cram"
+: > "$n/noeofrefs.txt"
+for f in $n/*.cram; do
+  "$S" index "$f" 2>/dev/null || rm -f "$f.crai"
+  print -r -- "${f:t:r}"$'\t'"$f"$'\t'"$data/cram/ce.fa" >> "$n/noeofrefs.txt"
+done
+fi
+
 # Slice 7: minibwa (mb/). corpus/synth_mb.py's genome (synth.fa, and gzipped) and minibwa's own test chrM with its
 # reads, each indexed by the oracle with the FASTA's path as the prefix, as GenACGT indexes; synth_mb.py's read sets
 # (paired 100/150/250 and trimmed, FASTA, single-end, interleaved, /1 /2 names, accurate long reads); references an
@@ -323,8 +362,13 @@ fi
     for f in $m/(il|slash).fq; do print -r -- "mbil_${f:t}"$'\t'"$f"$'\tmbil\t0\t'"$m/synth.fa"; done
     for f in $m/bad/*; do print -r -- "mbbad_${f:t}"$'\t'"$f"$'\tmbbad\t0\t'"$m/synth.fa"; done
   fi
+  # BAM without its EOF block: path2 is the reference of the mpileup input.
+  for f in $data/noeof/*.bam(N); do
+    ref=; [[ ${f:t} == mp_synth_M.bam ]] && ref=$data/mp/synth.fa
+    print -r -- "noeof_${f:t:r}"$'\t'"$f"$'\tnoeof\t1\t'"$ref"
+  done
   # CRAM: path2 is the reference to decode with, empty when the CRAM needs none (no_ref).
-  for k l in cram cramrefs crammp mprefs crampe perefs crammd mdrefs; do
+  for k l in cram cramrefs crammp mprefs crampe perefs crammd mdrefs cramnoeof noeof/noeofrefs; do
     l=$data/cram/$l.txt
     [[ -f $l ]] || continue
     while IFS=$'\t' read -r n f ref; do
