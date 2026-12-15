@@ -1,0 +1,27 @@
+diff --git a/cram/cram_decode.c b/cram/cram_decode.c
+index 989b2c4..814fe76 100644
+--- a/cram/cram_decode.c
++++ b/cram/cram_decode.c
+@@ -3387,7 +3387,8 @@ cram_slice *cram_next_slice(cram_fd *fd, cram_container **cp) {
+                 for(;;) {
+                     if (!(c_next = cram_read_container(fd))) {
+                         if (fd->pool) {
+-                            fd->ooc = 1;
++                            // 2: out of containers; fd->eof says why.
++                            fd->ooc = 2;
+                             break;
+                         }
+ 
+@@ -3557,7 +3558,11 @@ cram_slice *cram_next_slice(cram_fd *fd, cram_container **cp) {
+         cram_decode_job *j;
+ 
+         if (fd->ooc && hts_tpool_process_empty(fd->rqueue)) {
+-            fd->eof = 1;
++            // At the end of the range (ooc 1) this is EOF; otherwise keep
++            // what cram_read_container set: 0 a read error, 1 the end of
++            // the file, 2 the end of the file without an EOF block.
++            if (fd->ooc == 1)
++                fd->eof = 1;
+             return NULL;
+         }
+ 

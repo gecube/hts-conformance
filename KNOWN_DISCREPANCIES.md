@@ -31,7 +31,7 @@ says how the ports deal with it. The details and minimal inputs are in `findings
 
 ## Filed upstream
 
-- htslib: [#2234](https://github.com/samtools/htslib/issues/2234) (threaded header read hangs on a truncated BAM, with a tested patch), [#2235](https://github.com/samtools/htslib/issues/2235) (VCF 4.4 `/.` written as `.`), [#2236](https://github.com/samtools/htslib/issues/2236) (faidx with spaces in sequence lines).
+- htslib: [#2234](https://github.com/samtools/htslib/issues/2234) (threaded header read hangs on a truncated BAM, with a tested patch), [#2235](https://github.com/samtools/htslib/issues/2235) (VCF 4.4 `/.` written as `.`), [#2236](https://github.com/samtools/htslib/issues/2236) (faidx with spaces in sequence lines), [#2238](https://github.com/samtools/htslib/issues/2238) (with threads a CRAM cut inside a container header reads as a clean end, with a tested patch).
 - samtools: [#2447](https://github.com/samtools/samtools/issues/2447) (`fastq --index-format` reads past the BC tag), [#2448](https://github.com/samtools/samtools/issues/2448) (fixmate trim gives a CIGAR longer than SEQ), both with a tested fix.
 - bcftools: [#2629](https://github.com/samtools/bcftools/issues/2629) (`query` wraps positions past 2^31), [#2630](https://github.com/samtools/bcftools/issues/2630) (`filter -S` on a record without GT), both with a tested fix.
 - bíogo/hts: [#171](https://github.com/biogo/hts/issues/171) (umbrella) and #172–#180.

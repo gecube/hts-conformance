@@ -117,7 +117,7 @@ per-command budgets, in `PERFORMANCE.md`.
 
 Found along the way and filed upstream:
 
-- htslib: #2234–#2236.
+- htslib: #2234–#2236, #2238.
 - samtools: #2447–#2448.
 - bcftools: #2629–#2630.
 - bíogo/hts: #171–#180.
