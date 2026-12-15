@@ -138,6 +138,14 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] == sel]
     if sel == "noeofref":  # the BAM without its EOF block that has a reference ({ref}), for mpileup
         return [m for m in manifest if m["kind"] == "noeof" and m["path2"]]
+    if sel in ("sam", "samgz", "sambad", "mpsam"):  # SAM text: plain, BGZF, malformed; mp/ as BGZF SAM ({ref})
+        return [m for m in manifest if m["kind"] == sel]
+    if sel == "samall":  # every well-formed SAM, plain and BGZF
+        return [m for m in manifest if m["kind"] in ("sam", "samgz")]
+    if sel == "samidx":  # BGZF SAM with the oracle's .bai
+        return [m for m in manifest if m["kind"] == "samgz" and m["indexed"]]
+    if sel == "samsynth":  # synth/small.bam as plain and BGZF SAM
+        return [m for m in manifest if m["kind"] in ("sam", "samgz") and m["name"].endswith("synth_small")]
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":

@@ -293,6 +293,32 @@ threads, `view -H` from a pipe, regions, flagstat, index, idxstats, quickcheck),
 | rs | 64/64 | 1/1 | 61/61 | 27/126: no warning at all |
 | go | 64/64 | not ported | not ported | 54/64: no warning from a pipe, and one in quickcheck |
 
+## SAM text input (15 December 2026)
+
+samtools reads SAM wherever it reads BAM: plain, gzip or BGZF, from a file, stdin or a pipe. `corpus/gen.sh sam` writes
+sam/ from existing BAMs with the oracle: every sorted/ BAM and synth/small.bam as plain SAM (394 with
+synth/unsorted.bam) and as BGZF SAM (393, 392 indexed: `samtools index` on BGZF SAM writes a .bai whose offsets point
+into the compressed text), the mp/ BAMs as indexed BGZF SAM with their reference (17), and malformed SAM (5: records
+without a header where @SQ is needed, a bad POS in the 4th record, plain and BGZF, a one-letter header key, an unknown
+header type). 41 cases, 14,976 runs: slice 1 22 cases / 10,903 runs (view, regions, `-@`, stdin, pipe; index, idxstats,
+flagstat, quickcheck; the malformed set with stderr compared), slice 2 16 / 3,965 (sort, merge, and sort's SAM output
+`-O sam`, `-O sam.gz`, `-o x.sam[.gz]`, and its "[bam_sort_core] merging from N files and M in-memory blocks..." line,
+from BAM input too), slice 5 3 / 108 (mpileup, with regions). The oracle against itself: 14,976/14,976.
+
+htslib details the cases hold to: the header is read by peeking at the next line, so the first record is parsed like
+the others ("Parse error at line N"), but in a file with no header it was read already and fails with no warning; any
+`-@` on a SAM input switches to multithreaded parsing in 240,000-byte chunks, where a bad line loses its whole chunk
+without a warning and view then reports `error closing "...": -5`. `samtools index -@` on BGZF SAM writes offsets that
+change from run to run (the threaded reader runs ahead of bgzf_tell), so no case indexes SAM with threads. merge on a
+malformed SAM exits without closing its output (what reaches the file depends on htslib's buffers), so no case has it.
+
+| Port | Slice 1 | Slice 2 | Slice 5 | All slices |
+|---|---|---|---|---|
+| rs | 10,903/10,903 | 3,965/3,965 | 108/108 | 126,696/126,711 (15 known) |
+| go | 21/10,903 | 10/3,965 | not ported | slices 1–4: 105,032/120,112; besides the 228 known, every SAM case and the sort messages |
+
 ## Next
+
+The Go port's SAM input (slices 1 and 2) and the sort messages.
 
 The Go port's slices 5 to 7.

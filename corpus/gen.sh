@@ -13,6 +13,7 @@
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
 # `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
 # `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
+# `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
 setopt pipefail null_glob
@@ -327,6 +328,38 @@ python3 -I "$here/synth_mb.py" bad "$m/bad"
 print -r -- $'@CO\tGenACGT kit card: lab=Synthetic Labs; kit=SYN-0001; assembly=synthetic\n@CO\tGenACGT read group: L1' > "$m/kit.hdr"
 fi
 
+# SAM text input (slices 1, 2 and 5): every sorted/ BAM and synth/small.bam as plain SAM (sam/plain) and as BGZF SAM
+# (sam/gz, indexed by the oracle: a .bai with offsets into the compressed text); synth/unsorted.bam as plain SAM; the
+# mp/ BAMs as BGZF SAM, indexed, with their reference (sam/mp); malformed SAM (sam/bad): no header where @SQ is
+# needed, a bad POS in the 4th record (plain and BGZF), a header key of one letter, an unknown header type.
+if [[ $part == all || $part == sam ]]; then
+rm -rf "$data/sam" && mkdir -p "$data/sam"/{plain,gz,mp,bad}
+for f in $data/sorted/*.bam $data/synth/small.bam $data/synth/unsorted.bam; do
+  n=${f:t:r}; [[ $f == $data/synth/* ]] && n=synth_$n
+  "$S" view -h --no-PG -o "$data/sam/plain/$n.sam" "$f" 2>/dev/null || { rm -f "$data/sam/plain/$n.sam"; continue; }
+  [[ $n == synth_unsorted ]] && continue
+  g=$data/sam/gz/$n.sam.gz
+  "$S" view -h --no-PG -O sam.gz -o "$g" "$f" 2>/dev/null || { rm -f "$g"; continue; }
+  "$S" index "$g" 2>/dev/null || rm -f "$g.bai"
+done
+if [[ -f $data/mp/pairs.txt ]]; then
+  while IFS=$'\t' read -r n fa; do
+    g=$data/sam/mp/$n.sam.gz
+    if "$S" view -h --no-PG -O sam.gz -o "$g" "$data/mp/$n.bam" 2>/dev/null && "$S" index "$g" 2>/dev/null; then
+      print -r -- "$n"$'\t'"$fa" >> "$data/sam/mp/pairs.txt"
+    fi
+  done < "$data/mp/pairs.txt"
+fi
+b=$data/sam/bad
+small=$data/sam/plain/synth_small.sam
+rec() { awk -v a=$1 -v b=$2 '!/^@/ && ++n >= a && n <= b' "$small"; }
+rec 1 5 > "$b/no_header.sam"
+{ grep '^@' "$small"; rec 1 3; rec 4 4 | awk -F'\t' 'BEGIN{OFS="\t"} {$4="x12"; print}'; rec 5 6; } > "$b/bad_pos.sam"
+"$root/oracle/prefix/bin/bgzip" -c "$b/bad_pos.sam" > "$b/bad_pos.sam.gz"
+{ print -r -- $'@HD\tVN:1.6'; print -r -- '@S'; rec 1 2; } > "$b/short_key.sam"
+{ grep '^@' "$small"; print -r -- $'@XY\tfoo'; rec 1 2; } > "$b/bad_type.sam"
+fi
+
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
   for f in $data/up/*.bam; do print -r -- "${f:t:r}"$'\t'"$f"$'\tup\t0\t'; done
@@ -362,6 +395,13 @@ fi
     for f in $m/(il|slash).fq; do print -r -- "mbil_${f:t}"$'\t'"$f"$'\tmbil\t0\t'"$m/synth.fa"; done
     for f in $m/bad/*; do print -r -- "mbbad_${f:t}"$'\t'"$f"$'\tmbbad\t0\t'"$m/synth.fa"; done
   fi
+  # SAM text: plain, BGZF (indexed where the oracle indexes it), the mp/ set as BGZF SAM with its reference, malformed.
+  for f in $data/sam/plain/*.sam(N); do print -r -- "sam_${f:t:r}"$'\t'"$f"$'\tsam\t0\t'; done
+  for f in $data/sam/gz/*.sam.gz(N); do i=0; [[ -f $f.bai ]] && i=1; print -r -- "samgz_${${f:t}%.sam.gz}"$'\t'"$f"$'\tsamgz\t'$i$'\t'; done
+  if [[ -f $data/sam/mp/pairs.txt ]]; then
+    while IFS=$'\t' read -r n fa; do print -r -- "mpsam_$n"$'\t'"$data/sam/mp/$n.sam.gz"$'\tmpsam\t1\t'"$data/mp/$fa"; done < "$data/sam/mp/pairs.txt"
+  fi
+  for f in $data/sam/bad/*(N); do print -r -- "sambad_${f:t}"$'\t'"$f"$'\tsambad\t0\t'; done
   # BAM without its EOF block: path2 is the reference of the mpileup input.
   for f in $data/noeof/*.bam(N); do
     ref=; [[ ${f:t} == mp_synth_M.bam ]] && ref=$data/mp/synth.fa

@@ -95,10 +95,11 @@ baselines are widened by `--slack 1.5` and the job fails only on large misses; t
 
 ## Status
 
-Slices 1 to 7 pass in the Rust port: 111,735 comparisons on macOS (15 December 2026), 15 of them known differences where
+Slices 1 to 7 pass in the Rust port: 126,711 comparisons on macOS (15 December 2026), 15 of them known differences where
 samtools or bcftools themselves misbehave (`spec/known.tsv`); the Go port passes slices 1 to 4. CI runs every slice on
 macOS and Linux. Inputs without their EOF block (BAM, and CRAM cut at a container boundary) have cases of their own that
-compare stderr, so htslib's "EOF marker is absent" warnings are held to as well.
+compare stderr, so htslib's "EOF marker is absent" warnings are held to as well. SAM text input (plain, BGZF with a .bai,
+malformed) has its own cases in slices 1, 2 and 5 (the Go port does not read SAM yet).
 
 - Slice 1: `view`, `index`, `idxstats`, `flagstat`, `quickcheck`.
 - Slice 2: `sort`, `merge`, `cat`, `reheader`, `faidx`, and `view -N`/`-e`/`@PG`.

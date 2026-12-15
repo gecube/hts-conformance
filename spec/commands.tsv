@@ -2,7 +2,9 @@
 # Columns: id <TAB> slice <TAB> inputs <TAB> compare <TAB> args
 #   inputs:  all (every corpus BAM but bad/), indexed (has .bai), bad (damaged files), every (all + bad), synth,
 #            lanes (two sorted BAMs split by read group: {in} and {in2}), fasta (every FASTA), fasta_indexed (has .fai),
-#            noeof (BAMs without their EOF block, indexed; noeofref: the one with a reference, {ref})
+#            noeof (BAMs without their EOF block, indexed; noeofref: the one with a reference, {ref}),
+#            sam/samgz (sorted/ and synth BAMs as plain and BGZF SAM; samall both, samidx the BGZF ones with a .bai,
+#            samsynth synth/small.bam as both), sambad (malformed SAM), mpsam (mp/ as BGZF SAM, indexed, {ref})
 #   compare: stdout      stdout bytes and exit code must equal the oracle's
 #            exit        exit code only
 #            out_bam     {out} decoded by the oracle (view -h --no-PG) must equal; exit codes equal
@@ -65,6 +67,28 @@ eof_flagstat	1	noeof	files_err	flagstat {in}
 eof_index	1	noeof	files_err	index -o {o:x.bai} {in}
 eof_idxstats	1	noeof	files_err	idxstats {in}
 eof_quickcheck	1	noeof	files_err	quickcheck -v {in}
+sam_view_h	1	samall	stdout	view -h --no-PG {in}
+sam_view_c	1	samall	stdout	view -c -F 0x904 {in}
+sam_view_b	1	samall	out_bam	view -b --no-PG -o {out} {in}
+sam_view_threads	1	samall	stdout	view -@ 4 -h --no-PG {in}
+sam_view_stdin	1	samall	stdout	view -h --no-PG - <{in}
+sam_view_pipe_threads_c	1	samall	stdout	view -@ 2 -c - <|{in}
+sam_view_region	1	samidx	stdout	view {in} {region}
+sam_view_regions2_threads	1	samidx	stdout	view -@ 2 {in} {regions2}
+sam_view_region_chr1	1	samsynth	files_err	view -c {in} chr1:1-100000000
+sam_index	1	samidx	out_bytes	index -o {out} {in}
+sam_index_inplace	1	samidx	copy_bai	index {in}
+sam_index_synth	1	samsynth	files_err	index -o {o:x.bai} {in}
+sam_idxstats	1	samall	stdout	idxstats {in}
+sam_flagstat	1	samall	stdout	flagstat {in}
+sam_flagstat_threads	1	samall	stdout	flagstat -@ 4 {in}
+sam_quickcheck_v	1	samall,sambad	files_err	quickcheck -v {in}
+sam_bad_view	1	sambad	files_err	view -h --no-PG {in}
+sam_bad_view_threads	1	sambad	files_err	view -@ 2 -h --no-PG {in}
+sam_bad_view_c	1	sambad	files_err	view -c {in}
+sam_bad_flagstat	1	sambad	files_err	flagstat {in}
+sam_bad_flagstat_threads	1	sambad	files_err	flagstat -@ 2 {in}
+sam_bad_index	1	sambad	files_err	index -o {o:x.bai} {in}
 view_h_pg	2	all	stdout	view -h {in}
 view_N	2	all	stdout	view -N {names} {in}
 view_u_F900_N_stdin	2	all	stdout_bam	view -u -F 0x900 -N {names} - <{in}
@@ -109,6 +133,22 @@ faidx_regions2	2	fasta_indexed	stdout	faidx {in} {regions2}
 faidx_n10	2	fasta_indexed	stdout	faidx -n 10 {in} {region}
 faidx_rc	2	fasta_indexed	stdout	faidx -i {in} {region}
 faidx_fai_idx	2	fasta	out_bytes	faidx --fai-idx {out} {in}
+sam_sort_coord	2	samall	out_bam	sort --no-PG -o {out} {in}
+sam_sort_name	2	samall	out_bam	sort -n --no-PG -o {out} {in}
+sam_sort_threads	2	samall	out_bam	sort -@ 4 --no-PG -o {out} {in}
+sam_sort_stdin	2	samall	out_bam	sort -l 1 --no-PG -o {out} - <{in}
+sam_sort_tmpfiles	2	samsynth	files_err	sort -m 1M -T {rtmp} --no-PG -o {o:x.bam} {in}
+sort_merging_msg	2	synth	files_err	sort -m 1M -T {rtmp} --no-PG -o {o:x.bam} {in}
+sort_threads_msg	2	synth	files_err	sort -@ 4 --no-PG -o {o:x.bam} {in}
+sort_O_sam	2	samsynth	stdout	sort -O sam --no-PG {in}
+sort_O_SAM_name	2	samsynth	stdout	sort -n -O SAM --no-PG {in}
+sort_O_samgz	2	samsynth	files	sort -O sam.gz --no-PG -o {o:x.sam.gz} {in}
+sort_o_samgz_tmp	2	samsynth	files_err	sort -m 1M -T {rtmp} --no-PG -o {o:y.sam.gz} {in}
+sort_o_sam	2	samsynth	files	sort -n -l 3 --no-PG -o {o:y.sam} {in}
+sam_merge_self	2	samall	out_bam	merge -s 42 --no-PG -o {out} {in} {in}
+sam_merge_threads	2	samsynth	out_bam	merge -s 42 -@ 4 --no-PG -o {out} {in} {in}
+sam_bad_sort	2	sambad	files_err	sort --no-PG -o {o:x.bam} {in}
+sam_bad_sort_threads	2	sambad	files_err	sort -@ 2 --no-PG -o {o:x.bam} {in}
 collate_O	3	all,pe	stdout_bam	collate -O --no-PG {in}
 collate_u_O_prefix	3	all,pe	stdout_bam	collate -u -O --no-PG {in} {tmp}
 collate_o	3	all,pe	out_bam	collate --no-PG -o {out} {in}
@@ -335,6 +375,9 @@ fuse_clinvar	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a
 fuse_am	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy GRCh38 -Ov
 fuse_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -a FORMAT/AD,FORMAT/DP -q 20 -Q 20 -d 500 -Ou {in} | bcftools call --no-version -mv -V indels --ploidy-file {gx_ploidy} -S {gx_sm_m} -Ov
 fuse_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
+mpsam	5	mpsam	stdout	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
+mpsam_region	5	mpsam	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ov {in}
+mpsam_noref	5	samsynth	stdout	bcftools mpileup --no-version -a AD -Ov {in}
 # Slice 6: CRAM input (GenACGT reads lab CRAMs: collate | fastq to align again, view, index, mpileup).
 #   inputs:  cram (each CRAM with the reference it was written against, {ref}), cramself (CRAMs that decode without a
 #            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM),
