@@ -1219,3 +1219,21 @@ tidrange_fixmate	1	tidrange	files_err	fixmate --no-PG {in} {o:x.bam}
 tidrange_markdup	1	tidrange	files_err	markdup --no-PG {in} {o:x.bam}
 tidrange_sort	1	tidrange	files_err	sort --no-PG -T {rtmp} -o {o:x.bam} {in}
 tidrange_bmpileup	1	tidrange	files_err	bcftools mpileup --no-version -f {ref} {in}
+# BAM/BGZF input decompressed on the -@ threads (samtools-rs reads it with its own batched reader under
+# SAMTOOLS_RS_ACCEL=bgzf): index region queries, pipes that cannot seek, and damaged input, each with threads
+rdr_view_region_threads1	1	indexed	stdout	view -@ 1 {in} {region}
+rdr_view_regions2d_threads8	1	indexed	stdout_bam	view -u -@ 8 {in} {regions2d}
+rdr_flagstat_pipe_threads	1	all	stdout	flagstat -@ 4 - <|{in}
+cut_flagstat_pipe_threads	1	cut	files_err	flagstat -@ 4 - <|{in}
+eof_flagstat_pipe_threads	1	noeof	files_err	flagstat -@ 4 - <|{in}
+cut_sort_pipe_threads	2	cut	files_err	sort -@ 4 --no-PG -o {o:x.bam} - <|{in}
+eof_sort_pipe_threads	2	noeof	files_err	sort -@ 4 --no-PG -o {o:x.bam} - <|{in}
+cut_merge_pipe_threads	2	cut	files_err	merge -@ 4 --no-PG -o {o:x.bam} - <|{in}
+rdr_sort_pipe_threads	3	pe	files	sort -@ 8 -m 1M --no-PG -T {rtmp} -o {o:x.bam} - <|{in}
+rdr_collate_pipe_threads	3	pe	files	collate -@ 4 --no-PG -o {o:x.bam} - {rtmp} <|{in}
+rdr_markdup_pipe_threads	3	md	files	markdup -@ 4 --no-PG -f {o:md.txt} -T {rtmp} - {o:x.bam} <|{in}
+cut_collate_pipe_threads	3	cut	files_err	collate -@ 4 --no-PG -o {o:x.bam} - {rtmp} <|{in}
+cut_fixmate_pipe_threads	3	cut	files_err	fixmate -@ 4 --no-PG - {o:x.bam} <|{in}
+cut_markdup_pipe_threads	3	cut	files_err	markdup -@ 4 --no-PG - {o:x.bam} <|{in}
+eof_collate_pipe_threads	3	noeof	files_err	collate -@ 4 --no-PG -o {o:x.bam} - {rtmp} <|{in}
+eof_markdup_pipe_threads	3	noeof	files_err	markdup -@ 4 --no-PG - {o:x.bam} <|{in}
