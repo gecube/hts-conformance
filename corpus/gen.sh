@@ -17,6 +17,7 @@
 # `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
 # `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
 # `corpus/gen.sh cov` only cov/ (file lists for samtools coverage -b; needs mp/).
+# `corpus/gen.sh g2v` only g2v/ (bcftools convert --gvcf2vcf inputs; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
 setopt pipefail null_glob
@@ -267,6 +268,36 @@ print -r -- "$d/edge.bam"$'\n'"$d/missing.bam" > "$d/badlist.txt"
 fi
 # smp/ is not in the manifest: building it alone leaves manifest.tsv as it is.
 [[ $part == smp ]] && { print "corpus: smp/ $(du -sh $data/smp | cut -f1)"; exit 0; }
+
+# g2v/: inputs of `bcftools convert --gvcf2vcf` (slice 4; needs mp/). Real gVCFs of the synthetic sample as GenACGT
+# makes them (mpileup | call -m --gvcf 1,4,10 with its read-group, sex and ploidy files: blocks with ALT "."), as
+# .vcf.gz (.csi, .tbi) and .bcf (.csi): M.g.*, F.g.*; mpileup's own gVCF of F (blocks with <*>): F.mp.g.bcf; and
+# synth_gvcf2vcf.py's GenACGT spans (spans_M.tsv, spans_F.tsv) and hand-made edge cases on edge.fa (edge.vcf, also
+# as .vcf.gz and .bcf with .csi; edge_noctg.vcf, edge_endstr.vcf). The cases name them through {data}, so the
+# manifest does not list them: `corpus/gen.sh g2v` builds them alone and leaves the manifest as it is.
+if [[ $part == all || $part == g2v ]]; then
+B=$root/oracle/prefix/bin/bcftools
+g=$data/g2v
+rm -rf "$g" && mkdir -p "$g"
+python3 -I "$here/synth_gvcf2vcf.py" "$g" "$data/mp/synth.fa.fai"
+"$S" faidx "$g/edge.fa"
+print -r -- $'chrX\t10001\t80000\tM\t1\nchrY\t1\t40000\tM\t1\nchrY\t1\t40000\tF\t0\nchrM\t1\t16569\tM\t1\nchrM\t1\t16569\tF\t1\n*\t*\t*\tM\t2\n*\t*\t*\tF\t2' > "$g/ploidy.txt"
+for sx in M F; do
+  print -r -- "*"$'\t'"$data/mp/synth_$sx.bam"$'\t'"GX" > "$g/rg_$sx.txt"
+  print -r -- "GX"$'\t'"$sx" > "$g/sex_$sx.txt"
+  "$B" mpileup --no-version -f "$data/mp/synth.fa" -G "$g/rg_$sx.txt" -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou \
+      "$data/mp/synth_$sx.bam" 2> /dev/null \
+    | "$B" call --no-version -m --gvcf 1,4,10 --ploidy-file "$g/ploidy.txt" -S "$g/sex_$sx.txt" -Oz -o "$g/$sx.g.vcf.gz"
+  "$B" index -f "$g/$sx.g.vcf.gz" && "$B" index -f -t "$g/$sx.g.vcf.gz"
+  "$B" view --no-version -Ob -o "$g/$sx.g.bcf" "$g/$sx.g.vcf.gz" && "$B" index -f "$g/$sx.g.bcf"
+done
+"$B" mpileup --no-version -f "$data/mp/synth.fa" -g 0,4,10 -a FORMAT/AD,FORMAT/DP -Ob -o "$g/F.mp.g.bcf" \
+  "$data/mp/synth_F.bam" 2> /dev/null
+"$B" index -f "$g/F.mp.g.bcf"
+"$B" view --no-version -Oz -o "$g/edge.vcf.gz" "$g/edge.vcf" 2> /dev/null && "$B" index -f "$g/edge.vcf.gz" 2> /dev/null
+"$B" view --no-version -Ob -o "$g/edge.bcf" "$g/edge.vcf" 2> /dev/null && "$B" index -f "$g/edge.bcf"
+[[ $part == g2v ]] && exit 0
+fi
 
 # Slice 6: CRAM input (samtools 1.25 writes CRAM 3.1 by default). cram/:
 #   htslib's own CRAM test SAMs (test/X#Y.sam with test/X.fa), each written by the oracle as CRAM 2.1, 3.0, 3.1 and

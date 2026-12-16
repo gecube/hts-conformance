@@ -442,6 +442,87 @@ bconcat_naive_Oz_bcf	4	once	files_err	bcftools concat --naive -v 0 -Oz {data}/gv
 bconcat_naive_missing	4	once	files_err	bcftools concat --naive -v 0 {data}/gvcf/piece.1.vcf.gz {data}/gvcf/no_such.vcf.gz -o {o:out.vcf.gz}
 bconcat_naive_force_missing	4	once	files_err	bcftools concat --naive-force -v 0 {data}/gvcf/piece.1.vcf.gz {data}/gvcf/no_such.vcf.gz -o {o:out.vcf.gz}
 bconcat_naive_a	4	once	files_err	bcftools concat --naive -a {data}/gvcf/piece.1.vcf.gz {data}/gvcf/piece.2.vcf.gz -o {o:out.vcf.gz}
+# bcftools convert --gvcf2vcf (GenACGT's chip step: PipelineExport reads the chip's positions from the gVCF with
+# `view -R SPANS -Ou GVCF | convert --gvcf2vcf -f REF -Ou | view -T SPANS -Ou | query`). Inputs in {data}/g2v
+# (`corpus/gen.sh g2v`): the synthetic sample's gVCFs as GenACGT makes them (M, F: .vcf.gz and .bcf), mpileup's own
+# gVCF (F.mp.g.bcf, <*> blocks), GenACGT's spans, and hand-made edge cases on edge.fa (edge*.vcf).
+g2v_genacgt_M_vcfgz	4	once	stdout	bcftools view -R {data}/g2v/spans_M.tsv -Ou {data}/g2v/M.g.vcf.gz | bcftools convert --gvcf2vcf -f {data}/mp/synth.fa -Ou | bcftools view -T {data}/g2v/spans_M.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_genacgt_M_bcf	4	once	stdout	bcftools view -R {data}/g2v/spans_M.tsv -Ou {data}/g2v/M.g.bcf | bcftools convert --gvcf2vcf -f {data}/mp/synth.fa -Ou | bcftools view -T {data}/g2v/spans_M.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_genacgt_F_vcfgz	4	once	stdout	bcftools view -R {data}/g2v/spans_F.tsv -Ou {data}/g2v/F.g.vcf.gz | bcftools convert --gvcf2vcf -f {data}/mp/synth.fa -Ou | bcftools view -T {data}/g2v/spans_F.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_genacgt_F_bcf	4	once	stdout	bcftools view -R {data}/g2v/spans_F.tsv -Ou {data}/g2v/F.g.bcf | bcftools convert --gvcf2vcf -f {data}/mp/synth.fa -Ou | bcftools view -T {data}/g2v/spans_F.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_genacgt_mp	4	once	stdout	bcftools view -R {data}/g2v/spans_F.tsv -Ou {data}/g2v/F.mp.g.bcf | bcftools convert --gvcf2vcf -f {data}/mp/synth.fa -Ou | bcftools view -T {data}/g2v/spans_F.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_genacgt_fagz	4	once	stdout	bcftools view -R {data}/g2v/spans_M.tsv -Ou {data}/g2v/M.g.vcf.gz | bcftools convert --gvcf2vcf -f {data}/mp/synth.fa.gz -Ou | bcftools view -T {data}/g2v/spans_M.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_genacgt_edge	4	once	stdout	bcftools view -R {data}/g2v/spans_edge.tsv -Ou {data}/g2v/edge.bcf | bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -Ou | bcftools view -T {data}/g2v/spans_edge.tsv -Ou | bcftools query -f '%CHROM\t%POS\t%REF\t%ALT\t[%GT]\t[%DP]\n'
+g2v_M_vcfgz_Ou	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ou {data}/g2v/M.g.vcf.gz
+g2v_M_vcfgz_Oz	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Oz {data}/g2v/M.g.vcf.gz
+g2v_M_vcfgz_Ov	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ov {data}/g2v/M.g.vcf.gz
+g2v_M_bcf_Ou	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ou {data}/g2v/M.g.bcf
+g2v_M_bcf_Oz	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Oz {data}/g2v/M.g.bcf
+g2v_M_bcf_Ov	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ov {data}/g2v/M.g.bcf
+g2v_F_vcfgz_Ou	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ou {data}/g2v/F.g.vcf.gz
+g2v_F_vcfgz_Oz	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Oz {data}/g2v/F.g.vcf.gz
+g2v_F_vcfgz_Ov	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ov {data}/g2v/F.g.vcf.gz
+g2v_F_bcf_Ou	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ou {data}/g2v/F.g.bcf
+g2v_F_bcf_Oz	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Oz {data}/g2v/F.g.bcf
+g2v_F_bcf_Ov	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ov {data}/g2v/F.g.bcf
+g2v_mp_Ov	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ov {data}/g2v/F.mp.g.bcf
+g2v_mp_Ob	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ob {data}/g2v/F.mp.g.bcf
+g2v_edge_vcf_Ov	4	once	files_err	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -Ov -o {o:out} {data}/g2v/edge.vcf
+g2v_edge_vcfgz_Oz	4	once	files_err	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -Oz -o {o:out} {data}/g2v/edge.vcf.gz
+g2v_edge_bcf_Ou	4	once	files_err	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -Ou -o {o:out} {data}/g2v/edge.bcf
+g2v_edge_stdout	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa {data}/g2v/edge.vcf
+g2v_edge_stdin	4	once	stdout_vcf	bcftools view --no-version -Ou {data}/g2v/edge.bcf | bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -Ov
+g2v_edge_endstr	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa {data}/g2v/edge_endstr.vcf
+g2v_r	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -r c1:10-12,c1:36,c1:85-99,c2:30 -Ou {data}/g2v/edge.bcf
+g2v_R	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -R {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf.gz
+g2v_r_ov0	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap 0 -r c1:10-12,c1:36,c1:85-99,c2:30 -Ou {data}/g2v/edge.bcf
+g2v_R_ov0	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap 0 -R {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf.gz
+g2v_r_ovpos	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap pos -r c1:10-12,c1:36,c1:85-99,c2:30 -Ou {data}/g2v/edge.bcf
+g2v_R_ovpos	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap pos -R {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf.gz
+g2v_r_ov2	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap 2 -r c1:10-12,c1:36,c1:85-99,c2:30 -Ou {data}/g2v/edge.bcf
+g2v_R_ov2	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap 2 -R {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf.gz
+g2v_r_ovvar	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap variant -r c1:10-12,c1:36,c1:85-99,c2:30 -Ou {data}/g2v/edge.bcf
+g2v_R_ovvar	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap variant -R {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf.gz
+g2v_t	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -t c1:10-12,c1:36,c1:85-99,c2:30 -Ov {data}/g2v/edge.bcf
+g2v_T	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -T {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_Tx	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -T ^{data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_t_ov1	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap 1 -t c1:10-12,c1:36,c1:85-99,c2:30 -Ov {data}/g2v/edge.bcf
+g2v_T_ov1	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap 1 -T {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_Tx_ov1	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap 1 -T ^{data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_t_ovrec	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap record -t c1:10-12,c1:36,c1:85-99,c2:30 -Ov {data}/g2v/edge.bcf
+g2v_T_ovrec	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap record -T {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_Tx_ovrec	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap record -T ^{data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_t_ov2	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap 2 -t c1:10-12,c1:36,c1:85-99,c2:30 -Ov {data}/g2v/edge.bcf
+g2v_T_ov2	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap 2 -T {data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_Tx_ov2	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap 2 -T ^{data}/g2v/edge_regions.tsv -Ov {data}/g2v/edge.vcf
+g2v_r_M	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -r chr1:1000-5000,chrX:9990-10020,chrM -Ou {data}/g2v/M.g.bcf
+g2v_i	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -i 'FILTER="PASS"' -Ou {data}/g2v/edge.bcf
+g2v_e	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -e 'MIN_DP<3' -Ov {data}/g2v/edge.vcf
+g2v_i_M	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -i 'MIN_DP>3' -Ou {data}/g2v/M.g.vcf.gz
+g2v_o_vcfgz	4	once	files	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ov -o {o:out.vcf.gz} {data}/g2v/M.g.bcf
+g2v_o_bcf	4	once	files	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -o {o:out.bcf} {data}/g2v/M.g.bcf
+g2v_o_vcf	4	once	files	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ob -o {o:out.vcf} {data}/g2v/F.g.vcf.gz
+g2v_Oz5	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Oz5 {data}/g2v/M.g.bcf
+g2v_O7	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -O7 {data}/g2v/M.g.bcf
+g2v_Ob0_threads	4	once	stdout_vcf	bcftools convert --no-version --gvcf2vcf -f {data}/mp/synth.fa -Ob0 --threads 4 {data}/g2v/M.g.bcf
+bconvert_Ou_stdin	4	vcfall	stdout_vcf	bcftools convert --no-version -Ou <{in}
+bconvert_e	4	once	stdout_vcf	bcftools convert -e 'ALT="."' -Ov {data}/g2v/M.g.vcf.gz
+g2v_err_no_fasta	4	once	files_err	bcftools convert --gvcf2vcf -Ov {data}/g2v/edge.vcf
+g2v_err_bad_fasta	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/missing.fa -Ov {data}/g2v/edge.vcf
+g2v_err_contig	4	once	files_err	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -Ou {data}/g2v/edge_noctg.vcf
+g2v_err_contig_Ov	4	once	files_err	bcftools convert --no-version --gvcf2vcf -f {data}/g2v/edge.fa -Ov {data}/g2v/edge_noctg.vcf
+g2v_err_i_e	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -i 'MIN_DP>1' -e 'MIN_DP>1' {data}/g2v/edge.vcf
+g2v_err_filter_tag	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -i 'NOPE>1' {data}/g2v/edge.vcf
+g2v_err_otype	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -O x {data}/g2v/edge.vcf
+g2v_err_level_u	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -Ou5 {data}/g2v/edge.vcf
+g2v_err_level	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -Oz12 {data}/g2v/edge.vcf
+g2v_err_rov	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa --regions-overlap 3 {data}/g2v/edge.vcf
+g2v_err_tov	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa --targets-overlap x {data}/g2v/edge.vcf
+g2v_err_unindexed	4	once	files_err	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -r c1 {data}/g2v/edge.vcf
+g2v_err_chrom	4	once	files_err	bcftools convert --chrom {data}/g2v/edge.vcf
+g2v_err_input	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa {data}/g2v/missing.vcf
+g2v_err_out	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -o {data}/g2v/nodir/out.vcf {data}/g2v/edge.vcf
+g2v_err_option	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa --nope {data}/g2v/edge.vcf
 # Slice 5: bcftools mpileup and call with GenACGT's arguments (GenACGTKit: PipelineExport's gVCF and chip steps,
 # ClinVar, AlphaMissense, PersonSplit's Y, Haplogroups' mitochondrion). Input set mp: a BAM with its reference as
 # {ref} (mpsynth: the synthetic male and female only). {gx_rg}, {gx_samples_m}, {gx_samples_f}, {gx_ploidy} and
