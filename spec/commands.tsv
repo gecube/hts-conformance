@@ -444,6 +444,21 @@ bsort_spill	4	vcfsynth,vcfidx	files	bcftools sort --no-version -m 1M -T {rtmp} -
 bconcat	4	vcfpair	stdout	bcftools concat --no-version {in} {in2}
 bconcat_f_Ob	4	vcfpair	stdout_vcf	bcftools concat --no-version -f {flist} -Ob
 bconcat_naive	4	vcfpair	files	bcftools concat --no-version --naive {in} {in2} -o {o:naive.vcf.gz}
+bconcat_dup	4	vcfidx	files_err	bcftools concat --no-version -v 0 {in} {in}
+bconcat_dup_Oz	4	vcfidx	files_err	bcftools concat --no-version -v 0 -Oz {in} {in}
+bconcat_dup_verbose	4	vcfidx	stdout	bcftools concat --no-version {in} {in}
+bconcat_v0	4	vcfpair	files_err	bcftools concat --no-version -v 0 {in} {in2}
+bconcat_swap_v0	4	vcfpair	files_err	bcftools concat --no-version -v 0 {in2} {in}
+bconcat_v0_Ou	4	vcfpair	files_err	bcftools concat --no-version -v 0 -Ou {in} {in2}
+bconcat_bad_v0	4	vcfbad	files_err	bcftools concat --no-version -v 0 {in}
+bconcat_cut_v0	4	cutvcf	files_err	bcftools concat --no-version -v 0 {in}
+bconcat_samples	4	once	files_err	bcftools concat --no-version {data}/vcfpair/synth_big.1.vcf.gz {data}/vcfpair/synth_contigs.1.vcf.gz
+bconcat_hdr_merge	4	once	files_err	bcftools concat --no-version -v 0 {data}/vcfpair/synth_v43.1.vcf.gz {data}/vcfpair/synth_v44.2.vcf.gz
+bconcat_D_no_a	4	vcfpair	files_err	bcftools concat --no-version -D {in} {in2}
+bconcat_d_no_a	4	vcfpair	files_err	bcftools concat --no-version -d all {in} {in2}
+bconcat_a_d_bad	4	vcfpair	files_err	bcftools concat --no-version -a -d foo {in} {in2}
+bconcat_a_plain	4	once	files_err	bcftools concat --no-version -a {data}/vcf/synth_big.vcf
+bconcat_missing	4	once	files_err	bcftools concat --no-version {data}/vcfpair/no_such_file.vcf.gz
 bindex_o	4	vcfidx	files	bcftools index -o {o:out.csi} {in}
 bv_ext_Ov_bcf	4	vcfidx	files	bcftools view --no-version -Ov -o {o:out.bcf} {in}
 bv_ext_Ob_vcf	4	vcfidx	files	bcftools view --no-version -Ob -o {o:out.vcf} {in}
