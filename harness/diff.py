@@ -15,6 +15,7 @@ by an agent).
 import argparse
 import concurrent.futures as cf
 import difflib
+import filecmp
 import hashlib
 import json
 import os
@@ -614,7 +615,12 @@ def dir_diff(o, p):
         ka, kb = sniff(a), sniff(b)
         if ka != kb:
             return f"{name}: oracle wrote {ka}, port {kb}\n"
-        if name.endswith((".bai", ".csi", ".tbi")) and name[:-4] in lo:
+        if name.endswith((".bai", ".csi", ".tbi")) and name[:-4] in lo and filecmp.cmp(a[:-4], b[:-4], shallow=False):
+            # An index written with its BAM/VCF whose data file is byte-identical to the oracle's: the oracle's own
+            # index, byte for byte (CSI/TBI decompressed). htslib's on-the-fly index can differ from a re-index of
+            # the same file (unthreaded BGZF SAM pushes a line that ends a block as that block's end).
+            why = idx_diff(a, b) if name.endswith((".csi", ".tbi")) else files_diff(a, b)
+        elif name.endswith((".bai", ".csi", ".tbi")) and name[:-4] in lo:
             # An index written with its BAM/VCF (--write-index, or index after view): offsets depend on the BGZF
             # blocks, which are the port's own, so it must equal the oracle's index of the port's file.
             ref = b + ".oracle~"
