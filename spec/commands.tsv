@@ -281,6 +281,12 @@ fixmate_usage	3	synth	exit	fixmate {in}
 markdup	3	md,all	out_bam	markdup --no-PG {in} {out}
 markdup_genacgt	3	md	files	markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
 markdup_genacgt_pipe	3	pe	files	fixmate -m -u - - <{in} | sort -u --no-PG - | markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
+sort_genacgt_l1	3	pe,pebig	files	fixmate -m -u - - <{in} | sort -@ 4 -m 1M -l 1 -T {rtmp} -o {o:x.bam} -
+sort_genacgt_l1_inmem	3	pe,pebig	files	fixmate -m -u - - <{in} | sort -@ 4 -l 1 -T {rtmp} -o {o:x.bam} -
+sort_genacgt_index	3	pe,pebig	files	fixmate -m -u - - <{in} | sort -@ 4 -m 1M --write-index -T {rtmp} -o {o:x.bam}##idx##{o:x.bam.bai} -
+sort_genacgt_index_inmem	3	pe,pebig	files	fixmate -m -u - - <{in} | sort -@ 4 --write-index -T {rtmp} -o {o:x.bam}##idx##{o:x.bam.bai} -
+merge_markdup_genacgt	3	md,mdbig	files	merge -u -@ 4 -c -p -o - {in} {in} | markdup -@ 4 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
+markdup_genacgt_unthreaded	3	md,mdbig	files	markdup --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
 markdup_r	3	md	out_bam	markdup -r --no-PG {in} {out}
 markdup_s	3	md	files_err	markdup -s --no-PG {in} {o:o.bam}
 markdup_json	3	md	files	markdup --json -f {o:st.json} --no-PG {in} {o:o.bam}
