@@ -929,3 +929,139 @@ cov_help	8	once	stdout	coverage -h
 cov_badopt	8	once	files_err	coverage -Z {data}/mp/synth_M.bam
 cov_badlong	8	once	files_err	coverage --no-such-option {data}/mp/synth_M.bam
 cov_noarg	8	once	files_err	coverage {data}/mp/synth_M.bam -r
+# Usage texts and getopt's messages (macOS libc's forms: "samtools: invalid option -- Y", "unrecognized option
+#   `--bogus'"): a bad long option, a bad short option, an option without its argument, no arguments (stdin is
+#   /dev/null, not a terminal), -h/--help/-? and wrong operand counts; stdout, stderr and the exit status compared.
+usage_main	1	once	files_err	samtools
+usage_main_help	1	once	files_err	help
+usage_main_help_cmd	1	once	files_err	help index
+usage_main_unknown	1	once	files_err	frobnicate
+usage_view_long	1	once	files_err	view --bogus
+usage_view_short	1	once	files_err	view -Y
+usage_view_missing	1	once	files_err	view -o
+usage_view_missing_long	1	once	files_err	view --output
+usage_view_noarg	1	once	files_err	view --no-PG=1
+usage_view_ambiguous	1	once	files_err	view --input
+usage_view_q	1	once	files_err	view -?
+usage_view_help	1	once	files_err	view --help
+usage_index_long	1	once	files_err	index --bogus
+usage_index_short	1	once	files_err	index -Y
+usage_index_missing	1	once	files_err	index -m
+usage_index_missing_long	1	once	files_err	index --min-shift
+usage_index_none	1	once	files_err	index
+usage_idxstats_long	1	once	files_err	idxstats --bogus
+usage_idxstats_short	1	once	files_err	idxstats -Y
+usage_idxstats_missing	1	once	files_err	idxstats -@
+usage_idxstats_none	1	once	files_err	idxstats
+usage_idxstats_two	1	once	files_err	idxstats a b
+usage_flagstat_long	1	once	files_err	flagstat --bogus
+usage_flagstat_short	1	once	files_err	flagstat -Y
+usage_flagstat_missing	1	once	files_err	flagstat -O
+usage_flagstat_missing_long	1	once	files_err	flagstat --output-fmt
+usage_flagstat_none	1	once	files_err	flagstat
+usage_flagstat_two	1	once	files_err	flagstat a b
+usage_quickcheck_long	1	once	files_err	quickcheck --bogus
+usage_quickcheck_short	1	once	files_err	quickcheck -vY
+usage_quickcheck_none	1	once	files_err	quickcheck -v
+usage_sort_long	2	once	files_err	sort --bogus
+usage_sort_short	2	once	files_err	sort -Y
+usage_sort_missing	2	once	files_err	sort -o
+usage_sort_missing_long	2	once	files_err	sort --threads
+usage_sort_ambiguous	2	once	files_err	sort --o=x
+usage_sort_noarg	2	once	files_err	sort --no-PG=1
+usage_sort_two	2	once	files_err	sort a b
+usage_sort_three	2	once	files_err	sort a b c
+usage_cat_long	2	once	files_err	cat --bogus
+usage_cat_short	2	once	files_err	cat -Y
+usage_cat_missing	2	once	files_err	cat -o
+usage_cat_missing_long	2	once	files_err	cat --threads
+usage_cat_none	2	once	files_err	cat
+usage_faidx_long	2	once	files_err	faidx --bogus
+usage_faidx_short	2	once	files_err	faidx -Y
+usage_faidx_missing	2	once	files_err	faidx -o
+usage_faidx_none	2	once	files_err	faidx
+usage_faidx_help	2	once	files_err	faidx --help
+usage_reheader_long	2	once	files_err	reheader --bogus
+usage_reheader_short	2	once	files_err	reheader -Y
+usage_reheader_missing	2	once	files_err	reheader --command
+usage_reheader_none	2	once	files_err	reheader
+usage_reheader_one	2	once	files_err	reheader a
+usage_reheader_help	2	once	files_err	reheader -h
+usage_merge_long	2	once	files_err	merge --bogus
+usage_merge_short	2	once	files_err	merge -Y
+usage_merge_missing	2	once	files_err	merge -o
+usage_merge_none	2	once	files_err	merge
+usage_merge_no_inputs	2	once	files_err	merge -o {o:out.bam}
+usage_fixmate_long	3	once	files_err	fixmate --bogus
+usage_fixmate_short	3	once	files_err	fixmate -Y
+usage_fixmate_missing	3	once	files_err	fixmate -O
+usage_fixmate_none	3	once	files_err	fixmate
+usage_fixmate_one	3	once	files_err	fixmate a
+usage_collate_long	3	once	files_err	collate --bogus
+usage_collate_short	3	once	files_err	collate -Y
+usage_collate_missing	3	once	files_err	collate --threads
+usage_collate_none	3	once	files_err	collate
+usage_collate_one	3	once	files_err	collate a
+usage_fastq_long	3	once	files_err	fastq --bogus
+usage_fastq_short	3	once	files_err	fastq -Y
+usage_fastq_missing	3	once	files_err	fastq -0
+usage_fastq_two	3	once	files_err	fastq a b
+usage_fasta_short	3	once	files_err	fasta -Y
+usage_bam2fq_short	3	once	files_err	bam2fq -Y
+usage_import_long	3	once	files_err	import --bogus
+usage_import_short	3	once	files_err	import -Y
+usage_import_missing	3	once	files_err	import -o
+usage_import_none	3	once	files_err	import
+usage_import_help	3	once	files_err	import -h
+usage_markdup_long	3	once	files_err	markdup --bogus
+usage_markdup_short	3	once	files_err	markdup -Y
+usage_markdup_missing	3	once	files_err	markdup --threads
+usage_markdup_none	3	once	files_err	markdup
+usage_markdup_one	3	once	files_err	markdup a
+usage_bcf_main	4	once	files_err	bcftools
+usage_bcf_main_help	4	once	files_err	bcftools --help
+usage_bcf_main_help_cmd	4	once	files_err	bcftools help concat
+usage_bcf_main_unknown	4	once	files_err	bcftools frobnicate
+usage_bcf_version_only	4	once	files_err	bcftools --version-only
+usage_bcf_view_long	4	once	files_err	bcftools view --bogus
+usage_bcf_view_short	4	once	files_err	bcftools view -Y
+usage_bcf_view_missing	4	once	files_err	bcftools view -o
+usage_bcf_view_missing_long	4	once	files_err	bcftools view --output
+usage_bcf_view_noarg	4	once	files_err	bcftools view --no-version=1
+usage_bcf_view_ambiguous	4	once	files_err	bcftools view --no
+usage_bcf_view_q	4	once	files_err	bcftools view -?
+usage_bcf_view_none	4	once	files_err	bcftools view
+usage_bcf_query_long	4	once	files_err	bcftools query --bogus
+usage_bcf_query_short	4	once	files_err	bcftools query -Y
+usage_bcf_query_missing	4	once	files_err	bcftools query -f
+usage_bcf_query_h	4	once	files_err	bcftools query -h
+usage_bcf_query_help	4	once	files_err	bcftools query --help
+usage_bcf_query_none	4	once	files_err	bcftools query
+usage_bcf_index_long	4	once	files_err	bcftools index --bogus
+usage_bcf_index_short	4	once	files_err	bcftools index -h
+usage_bcf_index_missing	4	once	files_err	bcftools index --output
+usage_bcf_index_none	4	once	files_err	bcftools index
+usage_bcf_sort_long	4	once	files_err	bcftools sort --bogus
+usage_bcf_sort_short	4	once	files_err	bcftools sort -Y
+usage_bcf_sort_missing	4	once	files_err	bcftools sort -o
+usage_bcf_sort_h	4	once	files_err	bcftools sort -h
+usage_bcf_sort_help	4	once	files_err	bcftools sort --help
+usage_bcf_concat_long	4	once	files_err	bcftools concat --bogus
+usage_bcf_concat_short	4	once	files_err	bcftools concat -Y
+usage_bcf_concat_missing	4	once	files_err	bcftools concat -h
+usage_bcf_concat_q	4	once	files_err	bcftools concat -?
+usage_bcf_concat_none	4	once	files_err	bcftools concat
+usage_bcf_filter_long	4	once	files_err	bcftools filter --bogus
+usage_bcf_filter_short	4	once	files_err	bcftools filter -Y
+usage_bcf_filter_missing	4	once	files_err	bcftools filter --output
+usage_bcf_filter_h	4	once	files_err	bcftools filter -h
+usage_bcf_filter_none	4	once	files_err	bcftools filter
+usage_bcf_call_long	5	once	files_err	bcftools call --bogus
+usage_bcf_call_short	5	once	files_err	bcftools call -j
+usage_bcf_call_missing	5	once	files_err	bcftools call -o
+usage_bcf_call_h	5	once	files_err	bcftools call -h
+usage_bcf_call_none	5	once	files_err	bcftools call
+usage_bcf_mpileup_long	5	once	files_err	bcftools mpileup --bogus
+usage_bcf_mpileup_short	5	once	files_err	bcftools mpileup -Y
+usage_bcf_mpileup_missing	5	once	files_err	bcftools mpileup --fasta-ref
+usage_bcf_mpileup_none	5	once	files_err	bcftools mpileup
