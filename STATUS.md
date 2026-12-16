@@ -220,6 +220,16 @@ file), never over the network, and REF_CACHE is never written. merge, cat and re
 `mp_synth_M.v31.cram` (207k reads), port against samtools: `view -c` 16 against 18 ms, `view -u` 145 against 112 ms
 (htslib decodes rANS 32x16 with NEON), `bcftools mpileup -f` 1.28 against 1.32 s.
 
+CRAM output (`cramout_*`, 30 cases): GenACGT's `view -@ T -O cram,version=3.1 -T REF --output-fmt-option embed_ref=1`,
+from a file and from `reheader` on stdin, with `--write-index`; CRAM 3.0 and the default version, `-C`, a `.cram` name,
+standard output, `-t`, `embed_ref=0`, `no_ref`, slices and containers, `multi_seq_per_slice`, `level`, `fast`/`normal`,
+`use_tok`, `use_rans`; a missing reference (the open fails); and `import -O cram` from pairs (GenACGT's unmapped CRAM).
+On mp (slice 5's BAMs and references; mpileup.1-4 fail on their @SQ M5, stderr compared) and fqpair. `files_bytes`
+without threads and at `-@ 1` (htslib's output is the same at 0 and 1); at `-@ 4` htslib's compression trials race
+over the metrics the containers share, its bytes change from run to run, and the CRAM is compared decoded, its .crai
+as the oracle's index of the port's file (`dir_diff`). 536 comparisons; the oracle against itself 536/536, rs
+536/536 (its bytes are the unthreaded ones at any `-@`).
+
 ## Slice 7: minibwa
 
 GenACGT indexes a reference once with `minibwa index REF REF` (`-l`, bwtgen's builder in blocks, below 64 GB) and aligns

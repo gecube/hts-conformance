@@ -618,6 +618,11 @@ def sniff(path):
     return "bgzf" if len(head) >= 16 and head[3] & 4 and head[12:16] == b"BC\x02\x00" else "gzip"
 
 
+def is_cram(path):
+    with open(path, "rb") as f:
+        return f.read(4) == b"CRAM"
+
+
 def gunzip_to(path, dst):
     with open(dst, "wb") as f:
         subprocess.run(["gzip", "-dc", path], stdout=f, stderr=subprocess.DEVNULL)
@@ -680,8 +685,20 @@ def dir_diff(o, p):
                 subprocess.run([ORACLE_BCF, "index", "-f"] + (["-t"] if name.endswith(".tbi") else []) + ["-o", ref, target],
                                capture_output=True)
             why = idx_diff(ref, b) if name.endswith((".csi", ".tbi")) else files_diff(ref, b)
+        elif name.endswith(".crai") and name[:-5] in lo:
+            # A .crai written with its CRAM: the oracle's own when the CRAMs are byte-identical, else the oracle's
+            # samtools index of the port's CRAM (htslib's threaded CRAM output differs from run to run).
+            if filecmp.cmp(a[:-5], b[:-5], shallow=False):
+                why = files_diff(a, b)
+            else:
+                ref = b + ".oracle~"
+                subprocess.run([ORACLE, "index", "-o", ref, os.path.join(p["work"], name[:-5])], capture_output=True)
+                why = files_diff(ref, b)
         elif name.endswith((".csi", ".tbi")):
             why = idx_diff(a, b)
+        elif ka == "plain" and is_cram(a) and is_cram(b):
+            # CRAM: decoded by the oracle (the reference found by the @SQ UR path, or embedded)
+            why = decoded_diff(a, b)
         elif ka == "plain" or name.endswith(".bai"):
             why = files_diff(a, b)
         else:

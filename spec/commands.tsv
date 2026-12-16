@@ -792,6 +792,46 @@ cram_eof_index	6	cramnoeof	files_err	index -o {o:x.crai} {in}
 cram_eof_idxstats	6	cramnoeof	files_err	idxstats {in}
 cram_eof_collate_fastq	6	cramnoeof	files_err	collate -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
 cram_eof_mpileup	6	cramnoeof	files_err	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
+# CRAM output (GenACGT's PipelineCRAM: `view -@ T -O cram,version=3.1 -T REF --output-fmt-option embed_ref=1 -o OUT
+#   BAM`, or the same from `reheader` on stdin, then `index -@ T OUT` and `quickcheck -v`; `import -@ T -1 R1 -2 R2 -O
+#   cram,version=3.1 -o OUT` for unmapped reads). On mp (slice 5's BAMs with their reference; mpileup.1-4's @SQ M5 do
+#   not match it: both fail after the containers before). files_bytes at -@ 0/1: htslib's CRAM is the same at both, and
+#   the port's is that at any -@; with more threads htslib's compression trials race (the metrics are shared between
+#   containers), so its bytes change from run to run and the CRAM is compared decoded, the .crai as the oracle's index
+#   of the port's CRAM. The options (cram_set_option): version 3.0/3.1 and the default, embed_ref 0/1, no_ref, slicing,
+#   multi_seq_per_slice, level, fast/normal, use_tok, use_rans; -C, -O cram and a .cram name; the reference missing
+#   (open fails) or given by -t only. small, archive, embed_ref=2, bzip2/lzma/fqz/arith and CRAM 2.x are not ported.
+cramout_genacgt	6	mp	files_bytes	view -@ 1 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} {in}
+cramout_genacgt_err	6	mp	files_err	view -@ 1 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} {in}
+cramout_genacgt_threads	6	mp	files_err	view -@ 4 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} {in}
+cramout_genacgt_reheader	6	mp	files_bytes	reheader --no-PG {hdr} {in} | view -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} -
+cramout_genacgt_reheader_threads	6	mp	files	reheader --no-PG {hdr} {in} | view -@ 4 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} -
+cramout_write_index	6	mp	files_bytes	view --no-PG -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 --write-index -o {o:x.cram} {in}
+cramout_write_index_threads	6	mp	files	view --no-PG -@ 4 -O cram,version=3.1 -T {ref} --write-index -o {o:x.cram}##idx##{o:x.cram.crai} {in}
+cramout_v30	6	mp	files_bytes	view --no-PG -O cram,version=3.0 -T {ref} -o {o:x.cram} {in}
+cramout_default	6	mp	files_bytes	view --no-PG -O cram -T {ref} -o {o:x.cram} {in}
+cramout_C	6	mp	files_bytes	view --no-PG -C -T {ref} -o {o:x.cram} {in}
+cramout_ext	6	mp	files_bytes	view --no-PG --reference {ref} -o {o:x.cram} {in}
+cramout_stdout	6	mp	files_bytes	view --no-PG -O cram -T {ref} {in}
+cramout_t	6	mp	files_bytes	view --no-PG -O cram -t {ref}.fai -o {o:x.cram} {in}
+cramout_embed0	6	mp	files_bytes	view --no-PG -O cram,embed_ref=0 -T {ref} -o {o:x.cram} {in}
+cramout_no_ref	6	mp	files_bytes	view --no-PG -O cram,no_ref -T {ref} -o {o:x.cram} {in}
+cramout_slices	6	mp	files_bytes	view --no-PG -O cram,seqs_per_slice=300,slices_per_container=3 -T {ref} -o {o:x.cram} {in}
+cramout_bases	6	mp	files_bytes	view --no-PG -O cram,version=3.0,bases_per_slice=20000,embed_ref=1 -T {ref} -o {o:x.cram} {in}
+cramout_multi_seq	6	mp	files_bytes	view --no-PG -O cram,multi_seq_per_slice=1,seqs_per_slice=500 -T {ref} -o {o:x.cram} {in}
+cramout_level1	6	mp	files_bytes	view --no-PG -O cram,level=1 -T {ref} -o {o:x.cram} {in}
+cramout_level9	6	mp	files_bytes	view --no-PG -O cram,level=9 -T {ref} -o {o:x.cram} {in}
+cramout_fast	6	mp	files_bytes	view --no-PG -O cram,fast -T {ref} -o {o:x.cram} {in}
+cramout_normal_notok	6	mp	files_bytes	view --no-PG -O cram,normal,use_tok=0 -T {ref} -o {o:x.cram} {in}
+cramout_norans	6	mp	files_bytes	view --no-PG -O cram,use_rans=0 -T {ref} -o {o:x.cram} {in}
+cramout_e_noref	6	mp	files_err	view --no-PG -O cram -T {o:missing.fa} -o {o:x.cram} {in}
+cramout_e_noref_opt	6	mp	files_err	view --no-PG -O cram,reference={o:missing.fa} -o {o:x.cram} {in}
+cramout_e_t_missing	6	mp	files_err	view --no-PG -O cram -T {ref} -t {o:missing.fa.fai} -o {o:x.cram} {in}
+cramout_import	6	fqpair	files_bytes	import -1 {in} -2 {in2} -O cram,version=3.1 -o {o:x.cram}
+cramout_import_genacgt	6	fqpair	files	import -@ 4 -1 {in} -2 {in2} -O cram,version=3.1 -o {o:x.cram}
+cramout_import_v30	6	fqpair	files_bytes	import --no-PG -1 {in} -2 {in2} -O cram,version=3.0,seqs_per_slice=100 -o {o:x.cram}
+cramout_import_e_ref	6	fqpair	files_err	import --no-PG -1 {in} -2 {in2} --output-fmt-option reference={o:missing.fa} -O cram -o {o:x.cram}
+
 # Slice 7: minibwa r429, as GenACGT aligns: `minibwa index REF REF` once (`-l` below 64 GB), then `minibwa map -t N -Y
 #   [-K 50m] -R RG [-H kit card] REF R1 R2`, or one stream of pairs from stdin.
 #   inputs:  mbref (FASTA to index), mbpe (R1 {in} with R2 {mate}, the index {ref}), mbse (single-end and long reads),
