@@ -727,6 +727,9 @@ cram_idxstats	6	cramidx	stdout	idxstats {in}
 cram_flagstat	6	cram,cramself	stdout	flagstat {in}
 cram_quickcheck	6	cram,cramself	stdout	quickcheck -v {in}
 cram_idxstats_stdin	6	cram	files_err	idxstats - <{in}
+cram_idxstats_self	6	cramself	files_err	idxstats {in}
+cram_idxstats_threads	6	cram,cramself	files_err	idxstats -@ 4 {in}
+cram_idxstats_threads1	6	cram,cramself	files_err	idxstats -@ 1 {in}
 cram_quickcheck_vvv_stdin	6	cram,cramself	files_err	quickcheck -vvv - <{in}
 cram_quickcheck_vvv_pipe	6	cram,cramself	files_err	quickcheck -vvv - <|{in}
 cram_eof_quickcheck_vvvv_stdin	6	cramnoeof	files_err	quickcheck -vvvv - <{in}
