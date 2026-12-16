@@ -113,8 +113,11 @@ malformed) has its own cases in slices 1, 2 and 5 (the Go port does not read SAM
 - Slice 7: minibwa r429 (Rust port) (the commit GenACGT ships), `index` (with and without `-l`) and
   `map` with GenACGT's arguments, on a synthetic genome made to be hard to map to (repeat families, satellite, STRs,
   segmental and X-transposed duplications, N gaps, IUPAC codes) and minibwa's own test data.
+- Slice 8: `coverage` (Rust port) with GenACGT's arguments (`-r CONTIG` per chromosome, `--reference` for CRAM, and
+  `view -u | coverage -` for the other contigs), its options (-q, -Q, -l, -d, --min-depth, --ff/--rf, -H, -o, -b),
+  the histogram (-m, -A, -D, -w) and the error paths, on BAM, SAM and CRAM.
 
-Next: the Go port's slices 5 to 7. Details are in `STATUS.md`; speed against samtools, with
+Next: the Go port's slices 5 to 8. Details are in `STATUS.md`; speed against samtools, with
 per-command budgets, in `PERFORMANCE.md`.
 
 Found along the way and filed upstream:

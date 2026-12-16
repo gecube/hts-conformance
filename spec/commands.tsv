@@ -611,3 +611,81 @@ lvl_markdup_bad	3	md	exit	markdup --output-fmt-option level=x {in} {o:x.bam}
 lvl_import	3	fastq	stdout	import -u --no-PG --output-fmt-option level=1 {in}
 lvl_import_O	3	fastq	files_bytes	import --no-PG -O bam,level=2 -o {o:i.bam} {in}
 lvl_import_samgz	3	fastq	stdout	import --no-PG -O sam,level=1 {in}
+# Slice 8: samtools coverage, as GenACGT reads a file's depth and breadth: `coverage [--reference REF] -r CONTIG FILE` for
+#   each primary chromosome, and `view -u [--reference REF] FILE REGIONS | coverage [--reference REF] -` for the rest.
+#   The mp/ samples hold duplicates, QC-failed, secondary and supplementary records, overlapping pairs and indels, so
+#   the depth rules (default --ff, no overlap removal, deletions not counted, -Q, -d) are held to. A CRAM read without
+#   -Q decodes no qualities (CRAM_OPT_REQUIRED_FIELDS): meanbaseq 255, as samtools prints it.
+#   CRAM regions are named in the cases: `-r '*'` on a CRAM writes before samtools' stats array (iter->tid -2).
+#   {data}/cov/: file lists for -b (corpus/gen.sh cov).
+cov	8	all	stdout	coverage {in}
+cov_region	8	indexed	stdout	coverage -r {region} {in}
+cov_genacgt	8	mp	stdout	coverage -r {region} {in}
+cov_genacgt_ref	8	mp	stdout	coverage --reference {ref} -r {region} {in}
+cov_genacgt_pipe	8	mp	stdout	view -u {in} {regions2} | coverage -
+cov_genacgt_pipe_ref	8	mp	stdout	view -u --reference {ref} {in} {regions2} | coverage --reference {ref} -
+cov_cram	8	cram,crammp	stdout	coverage --reference {ref} {in}
+cov_cram_self	8	cramself	stdout	coverage {in}
+cov_cram_Q	8	crammp	stdout	coverage --reference {ref} -Q 13 -q 20 {in}
+cov_cram_pipe	8	crammp	stdout	view -u --reference {ref} {in} | coverage --reference {ref} -
+cov_cram_stdin	8	crammp	stdout	coverage --reference {ref} - <{in}
+cov_cram_genacgt_y	8	once	stdout	coverage --reference {data}/mp/synth.fa -r chrY {data}/cram/mp_synth_M.v31.cram
+cov_cram_genacgt_m	8	once	stdout	coverage --reference {data}/mp/synth.fa -r chrM {data}/cram/mp_synth_F.v30.cram
+cov_cram_genacgt_x	8	once	stdout	coverage --reference {data}/mp/synth.fa -r chrX {data}/cram/mp_synth_F.v31.cram
+cov_cram_genacgt_gz	8	once	stdout	coverage --reference {data}/mp/synth.fa.gz -r chr2 {data}/cram/mp_synth_M_gz.v31.cram
+cov_cram_part	8	once	stdout	coverage --reference {data}/mp/synth.fa -r chr1:150001-170000 {data}/cram/mp_synth_M.v31.cram
+cov_cram_missing	8	once	files_err	coverage --reference {data}/mp/synth.fa -r no_such_contig {data}/cram/mp_synth_M.v31.cram
+cov_cram_hist	8	once	stdout	coverage --reference {data}/mp/synth.fa -m -w 40 -r chrY:20001-40000 {data}/cram/mp_synth_M.v31.cram
+cov_cram_noindex	8	once	exit	coverage --reference {data}/cram/ce.fa -r CHROMOSOME_I {data}/cram/multi_ref.mf0.cram
+cov_cram_badref	8	once	exit	coverage --reference {data}/no_such.fa {data}/cram/mp_synth_M.v31.cram
+cov_sam	8	samall	stdout	coverage {in}
+cov_sam_region	8	samidx	stdout	coverage -r {region} {in}
+cov_sambad	8	sambad	stdout	coverage {in}
+cov_bad	8	bad	stdout	coverage {in}
+cov_eof	8	noeof	files_err	coverage {in}
+cov_stdin	8	mp	stdout	coverage - <{in}
+cov_pipe	8	mp	stdout	coverage - <|{in}
+cov_q_Q	8	mp	stdout	coverage -q 20 -Q 20 {in}
+cov_l	8	mp	stdout	coverage -l 100 {in}
+cov_d	8	mp	stdout	coverage -d 20 {in}
+cov_d0	8	mp	stdout	coverage -d 0 {in}
+cov_dneg	8	mp	stdout	coverage -d -1 {in}
+cov_min_depth	8	mp	stdout	coverage --min-depth 10 {in}
+cov_ff0	8	mp	stdout	coverage --ff 0 {in}
+cov_ff	8	mp	stdout	coverage --ff UNMAP,SECONDARY {in}
+cov_rf	8	mp	stdout	coverage --rf PROPER_PAIR --ff 0x400 {in}
+cov_incl_excl	8	mp	stdout	coverage --incl-flags 0x40 --excl-flags 0xf04 {in}
+cov_H	8	mp	stdout	coverage -H {in}
+cov_H_region	8	mp	stdout	coverage -H -r {region} {in}
+cov_m	8	mp	stdout	coverage -m {in}
+cov_m_w	8	mp	stdout	coverage -m -w 30 {in}
+cov_A	8	mp	stdout	coverage -A -w 25 {in}
+cov_D	8	mp	stdout	coverage -D -w 20 {in}
+cov_m_region	8	mp	stdout	coverage -m -w 35 -r {region} {in}
+cov_D_region	8	mp	stdout	coverage -D -A -r {region} {in}
+cov_m_small	8	mp	stdout	coverage -m -w 7 -r chr1:1-5 {in}
+cov_m_all	8	indexed	stdout	coverage -m -w 20 {in}
+cov_o	8	mp	files	coverage -o {o:cov.txt} {in}
+cov_o_m	8	mp	files	coverage -m -o {o:cov.txt} {in}
+cov_o_dash	8	mp	stdout	coverage -o - {in}
+cov_lanes	8	lanes	stdout	coverage {in} {in2}
+cov_lanes_region	8	lanes	stdout	coverage -r {region} {in} {in2}
+cov_lanes_m	8	lanes	stdout	coverage -m -w 30 {in} {in2}
+cov_qual_missing	8	once	files_err	coverage {data}/sorted/htslib-1.25__test__c1#noseq.bam
+cov_b	8	once	stdout	coverage -b {data}/cov/list.txt
+cov_b_region	8	once	stdout	coverage -b {data}/cov/list.txt -r chrX:1000-20000
+cov_b_broken	8	once	files_err	coverage -b {data}/cov/broken.txt
+cov_b_empty	8	once	exit	coverage -b {data}/cov/empty.txt
+cov_b_missing	8	once	files_err	coverage -b {o:no_list.txt}
+cov_err_region	8	mp	files_err	coverage -r no_such_contig {in}
+cov_err_range	8	mp	stdout	coverage -r chr1:200-100 {in}
+cov_err_noindex	8	pe	stdout	coverage -r chr1 {in}
+cov_err_open	8	once	stdout	coverage {data}/no_such.bam
+cov_err_out	8	mp	files_err	coverage -o /nonexistent_dir/cov.txt {in}
+cov_err_rf	8	once	files_err	coverage --rf FOO {data}/mp/synth_M.bam
+cov_err_ff	8	once	files_err	coverage --ff 0x4,BAR {data}/mp/synth_M.bam
+cov_usage	8	once	stdout	coverage
+cov_help	8	once	stdout	coverage -h
+cov_badopt	8	once	files_err	coverage -Z {data}/mp/synth_M.bam
+cov_badlong	8	once	files_err	coverage --no-such-option {data}/mp/synth_M.bam
+cov_noarg	8	once	files_err	coverage {data}/mp/synth_M.bam -r

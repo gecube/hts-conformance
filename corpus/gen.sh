@@ -15,6 +15,7 @@
 # `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
 # `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
 # `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
+# `corpus/gen.sh cov` only cov/ (file lists for samtools coverage -b; needs mp/).
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
 setopt pipefail null_glob
@@ -397,6 +398,16 @@ rec 1 5 > "$b/no_header.sam"
 "$root/oracle/prefix/bin/bgzip" -c "$b/bad_pos.sam" > "$b/bad_pos.sam.gz"
 { print -r -- $'@HD\tVN:1.6'; print -r -- '@S'; rec 1 2; } > "$b/short_key.sam"
 { grep '^@' "$small"; print -r -- $'@XY\tfoo'; rec 1 2; } > "$b/bad_type.sam"
+fi
+
+# samtools coverage -b (slice 8): file lists, one name a line, with the absolute paths read_file_list needs (it looks
+# each name up from the run's own directory). list.txt: the two mp/ samples, a blank line and trailing blanks between
+# them; broken.txt: one name that does not exist; empty.txt: blank lines only.
+if [[ $part == all || $part == cov ]] && [[ -f $data/mp/synth_M.bam ]]; then
+rm -rf "$data/cov" && mkdir -p "$data/cov"
+printf '%s\n\n%s  \n' "$data/mp/synth_M.bam" "$data/mp/synth_F.bam" > "$data/cov/list.txt"
+printf '%s\n%s\n' "$data/mp/synth_M.bam" "$data/mp/no_such.bam" > "$data/cov/broken.txt"
+printf '\n  \n\n' > "$data/cov/empty.txt"
 fi
 
 {
