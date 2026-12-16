@@ -3,6 +3,8 @@
 #   inputs:  all (every corpus BAM but bad/), indexed (has .bai), bad (damaged files), every (all + bad), synth,
 #            lanes (two sorted BAMs split by read group: {in} and {in2}), fasta (every FASTA), fasta_indexed (has .fai),
 #            noeof (BAMs without their EOF block, indexed; noeofref: the one with a reference, {ref}),
+#            cut (BAMs cut inside a BGZF block: in a block's data or its header; derived under harness/out/cut),
+#            cutsam (BGZF SAM, likewise), cutvcf (BGZF VCF and BCF, likewise; cutvcfgz the VCF ones),
 #            sam/samgz (sorted/ and synth BAMs as plain and BGZF SAM; samall both, samidx the BGZF ones with a .bai,
 #            samsynth synth/small.bam as both), sambad (malformed SAM), mpsam (mp/ as BGZF SAM, indexed, {ref})
 #   compare: stdout      stdout bytes and exit code must equal the oracle's
@@ -122,6 +124,19 @@ sam_bad_view_c	1	sambad	files_err	view -c {in}
 sam_bad_flagstat	1	sambad	files_err	flagstat {in}
 sam_bad_flagstat_threads	1	sambad	files_err	flagstat -@ 2 {in}
 sam_bad_index	1	sambad	files_err	index -o {o:x.bai} {in}
+cut_view	1	cut,cutsam	files_err	view -h --no-PG {in}
+cut_view_c	1	cut,cutsam	files_err	view -c {in}
+cut_view_threads	1	cut	files_err	view -@ 4 -c {in}
+cut_view_stdin	1	cut,cutsam	files_err	view -h --no-PG - <{in}
+cut_view_pipe	1	cut,cutsam	files_err	view -c - <|{in}
+cut_view_pipe_threads	1	cut	files_err	view -@ 2 -c - <|{in}
+cut_flagstat	1	cut,cutsam	files_err	flagstat {in}
+cut_flagstat_threads	1	cut	files_err	flagstat -@ 4 {in}
+cut_idxstats	1	cut,cutsam	files_err	idxstats {in}
+cut_idxstats_pipe	1	cut,cutsam	files_err	idxstats - <|{in}
+cut_index	1	cut,cutsam	files_err	index -o {o:x.bai} {in}
+cut_index_threads	1	cut	files_err	index -@ 4 -o {o:x.bai} {in}
+cut_quickcheck	1	cut,cutsam	files_err	quickcheck -vvv {in}
 view_h_pg	2	all	stdout	view -h {in}
 view_N	2	all	stdout	view -N {names} {in}
 view_u_F900_N_stdin	2	all	stdout_bam	view -u -F 0x900 -N {names} - <{in}
@@ -218,6 +233,15 @@ sam_merge_self	2	samall	out_bam	merge -s 42 --no-PG -o {out} {in} {in}
 sam_merge_threads	2	samsynth	out_bam	merge -s 42 -@ 4 --no-PG -o {out} {in} {in}
 sam_bad_sort	2	sambad	files_err	sort --no-PG -o {o:x.bam} {in}
 sam_bad_sort_threads	2	sambad	files_err	sort -@ 2 --no-PG -o {o:x.bam} {in}
+cut_sort	2	cut,cutsam	files_err	sort --no-PG -o {o:x.bam} {in}
+cut_sort_threads	2	cut	files_err	sort -@ 4 --no-PG -o {o:x.bam} {in}
+cut_sort_stdin	2	cut,cutsam	files_err	sort --no-PG -o {o:x.bam} - <{in}
+cut_merge	2	cut,cutsam	files_err	merge --no-PG -o {o:x.bam} {in}
+cut_merge_threads	2	cut,cutsam	files_err	merge -@ 4 --no-PG -o {o:x.bam} {in}
+cut_merge_pipe	2	cut,cutsam	files_err	merge --no-PG -o {o:x.bam} - <|{in}
+cut_cat	2	cut	files_err	cat --no-PG -o {o:x.bam} {in}
+cut_cat_pipe	2	cut	files_err	cat --no-PG -o {o:x.bam} - <|{in}
+cat_stdin	2	all	files_err	cat --no-PG -o {o:x.bam} - <{in}
 collate_O	3	all,pe	stdout_bam	collate -O --no-PG {in}
 collate_u_O_prefix	3	all,pe	stdout_bam	collate -u -O --no-PG {in} {tmp}
 collate_o	3	all,pe	out_bam	collate --no-PG -o {out} {in}
@@ -306,6 +330,17 @@ fastq_index_one	3	all	files	fastq --i1 {o:i1.fq} --index-format 'i*' -1 {o:r1.fq
 fastq_bgzf_ext	3	pe	files	fastq -1 {o:r1.fq.bgzf} -2 {o:r2.fq.bgzf} {in}
 fastq_stdin	3	pe	stdout	fastq - <{in}
 fastq_bad	3	bad	stdout	fastq {in}
+cut_collate	3	cut,cutsam	files_err	collate --no-PG -o {o:x.bam} {in} {rtmp}
+cut_collate_threads	3	cut	files_err	collate -@ 4 --no-PG -o {o:x.bam} {in} {rtmp}
+cut_collate_stdin	3	cut,cutsam	files_err	collate --no-PG -o {o:x.bam} - {rtmp} <{in}
+cut_fixmate	3	cut,cutsam	files_err	fixmate --no-PG {in} {o:x.bam}
+cut_fixmate_threads	3	cut	files_err	fixmate -@ 4 --no-PG {in} {o:x.bam}
+cut_fixmate_pipe	3	cut,cutsam	files_err	fixmate --no-PG - {o:x.bam} <|{in}
+cut_markdup	3	cut,cutsam	files_err	markdup --no-PG {in} {o:x.bam}
+cut_markdup_threads	3	cut	files_err	markdup -@ 4 --no-PG {in} {o:x.bam}
+cut_markdup_stdin	3	cut,cutsam	files_err	markdup --no-PG - {o:x.bam} <{in}
+cut_fastq	3	cut,cutsam	files_err	fastq {in}
+cut_fastq_pipe	3	cut,cutsam	files_err	fastq - <|{in}
 import_genacgt	3	fastq	stdout_bam	import -u -i -s - <{in}
 import_s	3	fastq	stdout	import --no-PG -s {in}
 import_single	3	fastq	stdout	import --no-PG {in}
@@ -358,6 +393,15 @@ bv_H	4	vcfevery	stdout	bcftools view -H {in}
 bv_Oz_o	4	vcfall	files	bcftools view --no-version -Oz -o {o:out.vcf.gz} {in}
 bfilter_S_dp	4	vcfall	stdout	bcftools filter --no-version -S . -e 'FMT/DP<10' -Ov {in}
 bv_plain	4	vcfevery	stdout	bcftools view --no-version {in}
+cut_bv	4	cutvcf	files_err	bcftools view --no-version -Ov {in}
+cut_bv_stdin	4	cutvcf	files_err	bcftools view --no-version -Ov - <{in}
+cut_bv_pipe	4	cutvcf	files_err	bcftools view --no-version -Ov - <|{in}
+cut_bq	4	cutvcf	files_err	bcftools query -f '%CHROM\t%POS\n' {in}
+cut_bfilter	4	cutvcf	files_err	bcftools filter --no-version -i 'QUAL>0' -Ov {in}
+cut_bindex	4	cutvcf	files_err	bcftools index -f -o {o:x.csi} {in}
+cut_bindex_t	4	cutvcf	files_err	bcftools index -f -t -o {o:x.tbi} {in}
+cut_bindex_threads	4	cutvcfgz	files_err	bcftools index -f --threads 2 -o {o:x.csi} {in}
+cut_bsort	4	cutvcf	stdout	bcftools sort -Ov {in}
 bv_h	4	vcfall	stdout	bcftools view --no-version -h {in}
 bv_Ob	4	vcfall	stdout_vcf	bcftools view --no-version -Ob {in}
 bv_Ou	4	vcfall	stdout_vcf	bcftools view --no-version -Ou {in}
@@ -556,6 +600,9 @@ call_am_sexed	5	mp	stdout	bcftools mpileup --no-version -f {ref} -R {gx_sites} -
 call_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ou {in} | bcftools call --no-version -m -v --ploidy 2 -Ov
 # A BAM without its EOF block (noeofref: with its reference), stderr compared: the warning comes from mpileup's header read.
 eof_mpileup	5	noeofref	files_err	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
+cut_mpileup	5	cut	files_err	bcftools mpileup --no-version --no-reference -Ov -o /dev/null {in}
+cut_mpileup_threads	5	cut	files_err	bcftools mpileup --no-version --no-reference --threads 2 -Ov -o /dev/null {in}
+cut_mpileup_sam	5	cutsam	files_err	bcftools mpileup --no-version --no-reference -Ov -o /dev/null {in}
 # Slice 5, one process: the same pipelines; a port runs them as `bcftools mpileup-call <mpileup args> -- <call args>`
 # (harness/diff.py fuse_args), the oracle as the pipe; the output and the exit codes (fuse_code) must agree.
 fuse_gvcf_m	5	mp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}

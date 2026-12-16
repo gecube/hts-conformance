@@ -147,11 +147,52 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] == "samgz" and m["indexed"]]
     if sel == "samsynth":  # synth/small.bam as plain and BGZF SAM
         return [m for m in manifest if m["kind"] in ("sam", "samgz") and m["name"].endswith("synth_small")]
+    if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
+        return cut_inputs(sel, manifest)
     if sel == "fasta":
         return [m for m in manifest if m["kind"] == "fasta"]
     if sel == "fasta_indexed":
         return [m for m in manifest if m["kind"] == "fasta" and m["indexed"]]
     raise SystemExit(f"unknown input set {sel}")
+
+
+# Inputs cut inside a BGZF block: (manifest name, how). None: the file as it is (already cut); "half": its first half,
+# which ends inside a block's data; "header": ten bytes into the block that holds the middle, inside its header.
+CUT = {
+    "cut": [("bad_half", None), ("pe_small", "half"), ("md_small", "half"), ("md_small", "header")],
+    "cutsam": [("samgz_synth_small", "half"), ("samgz_synth_small", "header")],
+    "cutvcf": [("vcfbad_half.vcf.gz", None), ("vcfbad_half.bcf", None), ("vcfidx_synth_big.vcf.gz", "header"),
+               ("vcfidx_synth_big.bcf", "header")],
+}
+CUT["cutvcfgz"] = [c for c in CUT["cutvcf"] if c[0].endswith(".vcf.gz")]
+
+
+def cut_inputs(sel, manifest):
+    """The rows of a CUT set; a derived file is written once under harness/out/cut and read by every implementation."""
+    by_name = {m["name"]: m for m in manifest}
+    out = []
+    for name, how in CUT[sel]:
+        m = by_name[name]
+        if how is None:
+            out.append(dict(m, kind=sel))
+            continue
+        base = os.path.basename(m["path"])
+        path = os.path.join(OUT, "cut", f"{how}_{m['kind']}_{base}")
+        if not os.path.exists(path):
+            with open(m["path"], "rb") as f:
+                data = f.read()
+            end = len(data) // 2
+            if how == "header":
+                off = 0
+                while off + 18 <= len(data) and off + int.from_bytes(data[off + 16:off + 18], "little") + 1 <= end:
+                    off += int.from_bytes(data[off + 16:off + 18], "little") + 1
+                end = off + 10
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(data[:end])
+            os.replace(path + ".part", path)
+        out.append(dict(name=f"{how}_{name}", path=path, kind=sel, indexed=False, path2=""))
+    return out
 
 
 _regions = {}
