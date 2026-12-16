@@ -800,7 +800,13 @@ cram_eof_mpileup	6	cramnoeof	files_err	bcftools mpileup --no-version -f {ref} -a
 #   containers), so its bytes change from run to run and the CRAM is compared decoded, the .crai as the oracle's index
 #   of the port's CRAM. The options (cram_set_option): version 3.0/3.1 and the default, embed_ref 0/1, no_ref, slicing,
 #   multi_seq_per_slice, level, fast/normal, use_tok, use_rans; -C, -O cram and a .cram name; the reference missing
-#   (open fails) or given by -t only. small, archive, embed_ref=2, bzip2/lzma/fqz/arith and CRAM 2.x are not ported.
+#   (open fails) or given by -t only. small, archive, bzip2/lzma/fqz/arith and CRAM 2.x are not ported.
+#   embed_ref=2 (a reference built from the reads, MD:Z where it fits, else the majority base, and embedded): asked for,
+#   or switched on when the reference lacks a contig (embed2/part.fa is mp/synth.fa without chrX; synth_M5.bam has
+#   @SQ M5 and MD/NM, so the switch happens per container, while synth_M.bam without M5 switches at the header), and
+#   the fall back to no_ref with its five retries where the reads are too sparse or unsorted (synth/small.bam,
+#   unsorted.bam in slices of 300). With threads htslib's file-wide reference mode races too: decoded, stderr not
+#   compared. cramout_trials_tok3: a compression trial where tok3 loses must not drop it as it drops fqzcomp.
 cramout_genacgt	6	mp	files_bytes	view -@ 1 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} {in}
 cramout_genacgt_err	6	mp	files_err	view -@ 1 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} {in}
 cramout_genacgt_threads	6	mp	files_err	view -@ 4 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=1 -o {o:x.cram} {in}
@@ -831,6 +837,22 @@ cramout_import	6	fqpair	files_bytes	import -1 {in} -2 {in2} -O cram,version=3.1 
 cramout_import_genacgt	6	fqpair	files	import -@ 4 -1 {in} -2 {in2} -O cram,version=3.1 -o {o:x.cram}
 cramout_import_v30	6	fqpair	files_bytes	import --no-PG -1 {in} -2 {in2} -O cram,version=3.0,seqs_per_slice=100 -o {o:x.cram}
 cramout_import_e_ref	6	fqpair	files_err	import --no-PG -1 {in} -2 {in2} --output-fmt-option reference={o:missing.fa} -O cram -o {o:x.cram}
+cramout_embed2_missing_ctg	6	once	files_bytes	view -@ 1 -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
+cramout_embed2_missing_ctg_err	6	once	files_err	view --no-PG -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
+cramout_embed2_missing_ctg_threads	6	once	files	view -@ 4 -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
+cramout_embed2_missing_only	6	once	files_err	view --no-PG -O cram -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/mp/mpileup.1.bam
+cramout_embed2_auto	6	once	files_err	view --no-PG -O cram -T {data}/embed2/part.fa -o {o:x.cram} {data}/mp/synth_M.bam
+cramout_embed2_auto_threads	6	once	files	view --no-PG -@ 4 -O cram -T {data}/embed2/part.fa -o {o:x.cram} {data}/mp/synth_M.bam
+cramout_embed2	6	mp	files_err	view --no-PG -O cram,embed_ref=2 -T {ref} -o {o:x.cram} {in}
+cramout_embed2_genacgt	6	mp	files_bytes	view -@ 1 -O cram,version=3.1 -T {ref} --output-fmt-option embed_ref=2 -o {o:x.cram} {in}
+cramout_embed2_noref	6	mp	files_err	view --no-PG -O cram,embed_ref=2 -o {o:x.cram} {in}
+cramout_embed2_threads	6	mp	files	view --no-PG -@ 4 -O cram,embed_ref=2 -T {ref} -o {o:x.cram} {in}
+cramout_embed2_v30	6	mp	files_err	view --no-PG -O cram,version=3.0,embed_ref=2,seqs_per_slice=500 -T {ref} -o {o:x.cram} {in}
+cramout_embed2_md	6	once	files_err	view --no-PG -O cram,embed_ref=2 -o {o:x.cram} {data}/embed2/synth_M5.bam
+cramout_embed2_retry	6	once	files_err	view --no-PG -O cram,embed_ref=2,seqs_per_slice=300 -o {o:x.cram} {data}/synth/small.bam
+cramout_embed2_retry_unsorted	6	once	files_err	view --no-PG -O cram,embed_ref=2,seqs_per_slice=300 -o {o:x.cram} {data}/synth/unsorted.bam
+cramout_embed2_retry_threads	6	once	files	view --no-PG -@ 4 -O cram,embed_ref=2,seqs_per_slice=300 -o {o:x.cram} {data}/synth/small.bam
+cramout_trials_tok3	6	once	files_bytes	view --no-PG -O cram,no_ref,seqs_per_slice=300 -o {o:x.cram} {data}/synth/small.bam
 
 # CRAMs whose file definition or header container is damaged (cramhdr: derived by the harness from c1#bounds as
 # CRAM 3.1, 3.0 and 2.1, harness/diff.py CRAMHDR), opened by each command that reads CRAM, from the file and from

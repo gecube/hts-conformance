@@ -18,6 +18,7 @@
 # `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
 # `corpus/gen.sh cov` only cov/ (file lists for samtools coverage -b; needs mp/).
 # `corpus/gen.sh g2v` only g2v/ (bcftools convert --gvcf2vcf inputs; needs mp/), and leaves the manifest as it is.
+# `corpus/gen.sh embed2` only embed2/ (CRAM output with embed_ref=2; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
 setopt pipefail null_glob
@@ -464,6 +465,21 @@ rec 1 5 > "$b/no_header.sam"
 "$root/oracle/prefix/bin/bgzip" -c "$b/bad_pos.sam" > "$b/bad_pos.sam.gz"
 { print -r -- $'@HD\tVN:1.6'; print -r -- '@S'; rec 1 2; } > "$b/short_key.sam"
 { grep '^@' "$small"; print -r -- $'@XY\tfoo'; rec 1 2; } > "$b/bad_type.sam"
+fi
+
+# embed2/ (`corpus/gen.sh embed2`; needs mp/): CRAM output with a reference built from the reads (embed_ref=2).
+# part.fa is mp/synth.fa without chrX, a reference that lacks one contig of synth_M.bam; synth_M5.bam is synth_M.bam
+# with @SQ M5 tags (no UR) and MD/NM on its records, as a CRAM round trip gives them. The cases name them ({data}).
+if [[ $part == all || $part == embed2 ]] && [[ -f $data/mp/synth_M.bam ]]; then
+e=$data/embed2
+rm -rf "$e" && mkdir -p "$e"
+"$S" faidx "$data/mp/synth.fa" chr1 chr2 chrY chrM > "$e/part.fa" && "$S" faidx "$e/part.fa"
+"$S" view --no-PG -C -T "$data/mp/synth.fa" "$data/mp/synth_M.bam" \
+  | "$S" view --no-PG -b -T "$data/mp/synth.fa" -o "$e/m5.tmp.bam" -
+"$S" view -H --no-PG "$e/m5.tmp.bam" | sed -E $'s/\tUR:[^\t]*//' > "$e/m5.hdr.sam"
+"$S" reheader --no-PG "$e/m5.hdr.sam" "$e/m5.tmp.bam" > "$e/synth_M5.bam"
+rm -f "$e/m5.tmp.bam" "$e/m5.hdr.sam"
+[[ $part == embed2 ]] && exit 0
 fi
 
 # samtools coverage -b (slice 8): file lists, one name a line, with the absolute paths read_file_list needs (it looks
