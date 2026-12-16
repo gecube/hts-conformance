@@ -72,8 +72,16 @@ def load_known():
                 if line.startswith("#") or not line.strip():
                     continue
                 cid, iid, why = line.rstrip("\n").split("\t", 2)
-                known[(cid, iid)] = why
+                if why.startswith("expect "):  # an expected output, not a tolerated mismatch (EXPECT)
+                    EXPECT[(cid, iid)] = why
+                else:
+                    known[(cid, iid)] = why
     return known
+
+
+# spec/known.tsv rows whose reason starts "expect": the port must match the oracle's output as that rule rewrites it
+# (expect_htslib_2240); input "*" stands for every input of the case. A match is a pass, a mismatch a failure.
+EXPECT = {}
 
 
 def load_manifest():
@@ -147,6 +155,8 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] == "samgz" and m["indexed"]]
     if sel == "samsynth":  # synth/small.bam as plain and BGZF SAM
         return [m for m in manifest if m["kind"] in ("sam", "samgz") and m["name"].endswith("synth_small")]
+    if sel == "cramhdr":  # CRAMs whose file definition or header container is damaged (cramhdr_inputs)
+        return cramhdr_inputs(manifest)
     if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
         return cut_inputs(sel, manifest)
     if sel == "fasta":
@@ -193,6 +203,144 @@ def cut_inputs(sel, manifest):
             os.replace(path + ".part", path)
         out.append(dict(name=f"{how}_{name}", path=path, kind=sel, indexed=False, path2=""))
     return out
+
+
+# CRAMs with a damaged file definition or header container, derived from c1#bounds as CRAM 3.1, 3.0 and 2.1 (CRAM 2.1
+# has no CRCs). The file definition: cut after 10 and 25 of its 26 bytes, nothing after it, major version 5 (refused
+# by cram_read_file_def), major version 0 (not CRAM to hts_detect_format: an unknown binary format). The header
+# container: cut inside its header and inside its block, length huge (the padding read fails), negative or too small
+# (htslib reads on regardless and the file opens), header CRC, no blocks, block CRC, an unknown block compression
+# method, the SAM header length past the block, a header line of an unknown type (@ZZ). The CRCs are recomputed
+# after each change except the one under test.
+CRAMHDR = {"v31": ["def10", "def25", "defonly", "major5", "major0", "cut_chdr", "cut_block", "len_huge", "len_neg",
+                   "len_small", "chdr_crc", "nblocks0", "block_crc", "block_method", "hdr_len", "hdr_text"],
+           "v30": ["defonly", "chdr_crc", "block_crc"],
+           "v21": ["defonly", "cut_block", "len_huge", "nblocks0", "block_method", "hdr_len", "hdr_text"]}
+
+
+def _itf8(b, o):
+    x = b[o]
+    if x < 0x80:
+        return x, o + 1
+    if x < 0xc0:
+        return ((x & 0x3f) << 8) | b[o + 1], o + 2
+    if x < 0xe0:
+        return ((x & 0x1f) << 16) | (b[o + 1] << 8) | b[o + 2], o + 3
+    if x < 0xf0:
+        return ((x & 0x0f) << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3], o + 4
+    return ((x & 0x0f) << 28) | (b[o + 1] << 20) | (b[o + 2] << 12) | (b[o + 3] << 4) | (b[o + 4] & 0x0f), o + 5
+
+
+def _ltf8_skip(b, o):
+    n = 0
+    while n < 8 and b[o] & (0x80 >> n):
+        n += 1
+    return o + 1 + n
+
+
+def cramhdr_variants(d):
+    """{variant: bytes} for one CRAM 2.x/3.x file (its header container holding one raw block first)."""
+    import zlib
+    v3 = d[4] >= 3
+    c0 = 26
+    o = c0 + 4
+    for _ in range(4):  # ref_seq_id, start, span, n_records
+        _, o = _itf8(d, o)
+    o = _ltf8_skip(d, _ltf8_skip(d, o))  # record_counter, bases
+    nb_off = o
+    _, o = _itf8(d, o)
+    nl, o = _itf8(d, o)
+    for _ in range(nl):
+        _, o = _itf8(d, o)
+    crc_off = o
+    b0 = o + (4 if v3 else 0)
+    bo = b0 + 2
+    _, bo = _itf8(d, bo)
+    csz, bo = _itf8(d, bo)
+    usz, bo = _itf8(d, bo)
+    bdata, bcrc = bo, bo + csz
+
+    def fix_c(x):
+        if v3:
+            x[crc_off:crc_off + 4] = (zlib.crc32(bytes(x[c0:crc_off])) & 0xffffffff).to_bytes(4, "little")
+        return bytes(x)
+
+    def fix_b(x):
+        if v3:
+            x[bcrc:bcrc + 4] = (zlib.crc32(bytes(x[b0:bcrc])) & 0xffffffff).to_bytes(4, "little")
+        return bytes(x)
+
+    def edit(at, val, fix):
+        x = bytearray(d)
+        x[at:at + len(val)] = val
+        return fix(x) if fix else bytes(x)
+
+    return {
+        "def10": d[:10], "def25": d[:25], "defonly": d[:26],
+        "major5": edit(4, b"\x05", None), "major0": edit(4, b"\x00", None),
+        "cut_chdr": d[:c0 + 6], "cut_block": d[:bdata + 5],
+        "len_huge": edit(c0 + 3, b"\x7f", fix_c),
+        "len_neg": edit(c0, (-5).to_bytes(4, "little", signed=True), fix_c),
+        "len_small": edit(c0, (5).to_bytes(4, "little"), fix_c),
+        "chdr_crc": edit(crc_off, bytes([d[crc_off] ^ 1]), None),
+        "nblocks0": edit(nb_off, b"\x00", fix_c),
+        "block_crc": edit(bcrc, bytes([d[bcrc] ^ 1]), None),
+        "block_method": edit(b0, b"\x55", fix_b),
+        "hdr_len": edit(bdata, usz.to_bytes(4, "little"), fix_b),
+        "hdr_text": edit(bdata + 4, b"@ZZ\t", fix_b),
+    }
+
+
+def cramhdr_inputs(manifest):
+    """The CRAMHDR rows; the files are written once under harness/out/cramhdr and read by every implementation."""
+    by_name = {m["name"]: m for m in manifest}
+    out = []
+    for ver, variants in CRAMHDR.items():
+        m = by_name[f"cram_c1#bounds.{ver}"]
+        with open(m["path"], "rb") as f:
+            made = cramhdr_variants(f.read())
+        for v in variants:
+            path = os.path.join(OUT, "cramhdr", f"{ver}_{v}.cram")
+            if not os.path.exists(path) or open(path, "rb").read() != made[v]:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path + ".part", "wb") as f:
+                    f.write(made[v])
+                os.replace(path + ".part", path)
+            out.append(dict(name=f"cramhdr_{ver}_{v}", path=path, kind="cramhdr", indexed=False, path2=m["path2"]))
+    return out
+
+
+# htslib#2240: cram_dopen fails without setting errno when the file definition or the header container cannot be
+# read, so samtools 1.25 reports whatever errno was left (ENOENT from the loader on macOS, none on Linux, cleared by
+# -@, ENOTTY in coverage...). The ports print what the proposed fix (errno = EINVAL) gives instead
+# (KNOWN_DISCREPANCIES.md row 23). For the cases spec/known.tsv marks "expect htslib#2240", the oracle's stderr is
+# rewritten to that before it is compared: hts_open_format's errno and the command's own line that follows it.
+ERRNO_TEXTS = ("No such file or directory", "Inappropriate ioctl for device", "Success", "Undefined error: 0")
+
+
+def expect_htslib_2240(err):
+    lines = err.decode("latin-1").split("\n")
+    if not any(l.startswith("[E::hts_hopen]") for l in lines) or any("Exec format error" in l for l in lines):
+        return err
+    out = []
+    fix_next = False
+    for l in lines:
+        if l.startswith("[E::hts_open_format] Failed to open file"):
+            l = l[:l.rindex('"') + 1] + " : Invalid argument"
+            fix_next = True
+        elif fix_next and l:
+            fix_next = False
+            if l.startswith("[mpileup] failed to open"):  # error_errno: strerror always, "Success" for 0 on glibc
+                l = l[:l.rindex(": ")] + ": Invalid argument"
+            else:  # print_error_errno: ": strerror" only when errno is set
+                for t in ERRNO_TEXTS:
+                    if l.endswith(": " + t):
+                        l = l[:-len(t)] + "Invalid argument"
+                        break
+                else:
+                    l += ": Invalid argument"
+        out.append(l)
+    return "\n".join(out).encode("latin-1")
 
 
 _regions = {}
@@ -827,8 +975,13 @@ def one(case, inst, impls, timeout):
             runs[name] = run(binary, a, m, work, timeout, shared, case["compare"].startswith("copy_"))
             if fused and oracle:
                 runs[name]["code"] = fuse_code(runs[name]["code"])
+        expect = None  # the oracle's run as the port is to match it (expect htslib#2240, above)
+        if EXPECT.get((case["id"], "*"), "").startswith("expect htslib#2240") or \
+                EXPECT.get((case["id"], iid), "").startswith("expect htslib#2240"):
+            expect = dict(runs["c"], stderr=expect_htslib_2240(runs["c"]["stderr"]))
         for k in impls:
-            why = compare(case, runs["c"], runs[k])
+            oracle = os.path.realpath(IMPLS[k]) == os.path.realpath(ORACLE)
+            why = compare(case, expect if expect and not oracle else runs["c"], runs[k])
             results[k] = dict(ok=why is None, why=why, secs=runs[k]["secs"], argv=runs[k]["argv"],
                               ocode=runs["c"]["code"], pcode=runs[k]["code"])
         results["c"] = dict(secs=runs["c"]["secs"], code=runs["c"]["code"])

@@ -204,6 +204,12 @@ htslib's multi-ref data (1,000 @SQ) with each `multi_seq_per_slice`; slice 3's B
 and slice 5's with theirs, indexed. The harness points REF_PATH and REF_CACHE at an empty directory, so neither side
 can fetch a reference from EBI's server. 5,534 comparisons; the oracle against itself 5,534/5,534.
 
+CRAMs whose file definition or header container is damaged (`cramhdr_*`, 29 cases on 26 derived inputs, 754
+comparisons; the oracle against itself 754/754) are held to samtools' output with errno EINVAL as htslib#2240
+proposes (KNOWN_DISCREPANCIES.md row 23). rs: 552/754 on 16 Dec 2026; the 202 others are collate, fastq and
+markdup, which still print "No such file or directory" for any open failure, and samtools mpileup, which prints
+hts_open_format's line a second time.
+
 | Port | Slice 6 | Not matching |
 |---|---|---|
 | rs | 5,534/5,534 | — |

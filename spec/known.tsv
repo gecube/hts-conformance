@@ -90,3 +90,35 @@ bq_site	vcf/vcf_up__htslib-1.25__test__longrefs__index.vcf	row 20: bcftools quer
 bfilter_S_dp	vcf/vcf_synth_v44.vcf	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
 bfilter_S_dp	vcfidx/vcfidx_synth_v44.bcf	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
 bfilter_S_dp	vcfidx/vcfidx_synth_v44.vcf.gz	row 21: bcftools filter -S on a record without FORMAT/GT writes a GT from the previous record's buffer
+#
+# cramhdr_* (row 23, htslib#2240): not a tolerated mismatch but an expected output: the oracle's stderr rewritten with
+# errno EINVAL after cram_dopen fails (harness/diff.py expect_htslib_2240); input * is every input of the case.
+cramhdr_view	*	expect htslib#2240 (row 23)
+cramhdr_view_threads	*	expect htslib#2240 (row 23)
+cramhdr_view_stdin	*	expect htslib#2240 (row 23)
+cramhdr_view_c_pipe	*	expect htslib#2240 (row 23)
+cramhdr_flagstat	*	expect htslib#2240 (row 23)
+cramhdr_flagstat_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_idxstats	*	expect htslib#2240 (row 23)
+cramhdr_idxstats_stdin	*	expect htslib#2240 (row 23)
+cramhdr_quickcheck	*	expect htslib#2240 (row 23)
+cramhdr_quickcheck_stdin	*	expect htslib#2240 (row 23)
+cramhdr_index	*	expect htslib#2240 (row 23)
+cramhdr_index_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_sort	*	expect htslib#2240 (row 23)
+cramhdr_sort_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_collate	*	expect htslib#2240 (row 23)
+cramhdr_collate_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_fastq	*	expect htslib#2240 (row 23)
+cramhdr_fastq_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_collate_fastq	*	expect htslib#2240 (row 23)
+cramhdr_fixmate	*	expect htslib#2240 (row 23)
+cramhdr_fixmate_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_markdup	*	expect htslib#2240 (row 23)
+cramhdr_markdup_threads_stdin	*	expect htslib#2240 (row 23)
+cramhdr_coverage	*	expect htslib#2240 (row 23)
+cramhdr_coverage_stdin	*	expect htslib#2240 (row 23)
+cramhdr_mpileup	*	expect htslib#2240 (row 23)
+cramhdr_mpileup_stdin	*	expect htslib#2240 (row 23)
+cramhdr_bmpileup	*	expect htslib#2240 (row 23)
+cramhdr_bmpileup_threads_stdin	*	expect htslib#2240 (row 23)

@@ -832,6 +832,42 @@ cramout_import_genacgt	6	fqpair	files	import -@ 4 -1 {in} -2 {in2} -O cram,versi
 cramout_import_v30	6	fqpair	files_bytes	import --no-PG -1 {in} -2 {in2} -O cram,version=3.0,seqs_per_slice=100 -o {o:x.cram}
 cramout_import_e_ref	6	fqpair	files_err	import --no-PG -1 {in} -2 {in2} --output-fmt-option reference={o:missing.fa} -O cram -o {o:x.cram}
 
+# CRAMs whose file definition or header container is damaged (cramhdr: derived by the harness from c1#bounds as
+# CRAM 3.1, 3.0 and 2.1, harness/diff.py CRAMHDR), opened by each command that reads CRAM, from the file and from
+# stdin, with and without threads. cram_dopen fails in hts_hopen; samtools 1.25 then reports a leftover errno
+# (htslib#2240), the ports EINVAL as the proposed fix does: spec/known.tsv marks these cases "expect htslib#2240"
+# and the harness rewrites the oracle's stderr accordingly (KNOWN_DISCREPANCIES.md row 23). A major version of 0 is
+# not CRAM to htslib (an unknown binary format: "Exec format error"); a container length that is negative or too
+# small, and a header line of an unknown type, open.
+cramhdr_view	6	cramhdr	files_err	view -h --no-PG -T {ref} {in}
+cramhdr_view_threads	6	cramhdr	files_err	view -@ 4 -h --no-PG {in}
+cramhdr_view_stdin	6	cramhdr	files_err	view -h --no-PG - <{in}
+cramhdr_view_c_pipe	6	cramhdr	files_err	view -c -@ 4 - <|{in}
+cramhdr_flagstat	6	cramhdr	files_err	flagstat {in}
+cramhdr_flagstat_threads_stdin	6	cramhdr	files_err	flagstat -@ 4 - <{in}
+cramhdr_idxstats	6	cramhdr	files_err	idxstats {in}
+cramhdr_idxstats_stdin	6	cramhdr	files_err	idxstats - <{in}
+cramhdr_quickcheck	6	cramhdr	files_err	quickcheck -vvv {in}
+cramhdr_quickcheck_stdin	6	cramhdr	files_err	quickcheck -vvv - <{in}
+cramhdr_index	6	cramhdr	files_err	index -o {o:x.crai} {in}
+cramhdr_index_threads_stdin	6	cramhdr	files_err	index -@ 4 -o {o:x.crai} - <{in}
+cramhdr_sort	6	cramhdr	files_err	sort --no-PG -o {o:x.bam} {in}
+cramhdr_sort_threads_stdin	6	cramhdr	files_err	sort -@ 4 --no-PG -o {o:x.bam} - <{in}
+cramhdr_collate	6	cramhdr	files_err	collate -u -O {in} {rtmp}
+cramhdr_collate_threads_stdin	6	cramhdr	files_err	collate -@ 4 -u -O - {rtmp} <{in}
+cramhdr_fastq	6	cramhdr	files_err	fastq {in}
+cramhdr_fastq_threads_stdin	6	cramhdr	files_err	fastq -@ 4 - <{in}
+cramhdr_collate_fastq	6	cramhdr	files_err	collate -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
+cramhdr_fixmate	6	cramhdr	files_err	fixmate -m --no-PG {in} {o:x.bam}
+cramhdr_fixmate_threads_stdin	6	cramhdr	files_err	fixmate -@ 4 -m --no-PG - {o:x.bam} <{in}
+cramhdr_markdup	6	cramhdr	files_err	markdup --no-PG {in} {o:x.bam}
+cramhdr_markdup_threads_stdin	6	cramhdr	files_err	markdup -@ 4 --no-PG - {o:x.bam} <{in}
+cramhdr_coverage	6	cramhdr	files_err	coverage {in}
+cramhdr_coverage_stdin	6	cramhdr	files_err	coverage - <{in}
+cramhdr_mpileup	6	cramhdr	files_err	mpileup -f {ref} {in}
+cramhdr_mpileup_stdin	6	cramhdr	files_err	mpileup -f {ref} - <{in}
+cramhdr_bmpileup	6	cramhdr	files_err	bcftools mpileup --no-version -f {ref} -Ov {in}
+cramhdr_bmpileup_threads_stdin	6	cramhdr	files_err	bcftools mpileup --no-version --threads 4 -f {ref} -Ov - <{in}
 # Slice 7: minibwa r429, as GenACGT aligns: `minibwa index REF REF` once (`-l` below 64 GB), then `minibwa map -t N -Y
 #   [-K 50m] -R RG [-H kit card] REF R1 R2`, or one stream of pairs from stdin.
 #   inputs:  mbref (FASTA to index), mbpe (R1 {in} with R2 {mate}, the index {ref}), mbse (single-end and long reads),
