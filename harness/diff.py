@@ -618,8 +618,10 @@ def dir_diff(o, p):
             target = os.path.join(p["work"], name[:-4])
             with open(target, "rb") as f:
                 head = subprocess.run(["gzip", "-dc"], stdin=f, capture_output=True).stdout[:4]
-            if head == b"BAM\x01":
-                subprocess.run([ORACLE, "index", "-o", ref, target], capture_output=True)
+            if head == b"BAM\x01" or name.endswith((".bam.bai", ".bam.csi")) or name[:-4].endswith(".sam.gz"):
+                # BAM or BGZF SAM: samtools index, with -c for a .csi (--write-index's default).
+                subprocess.run([ORACLE, "index"] + (["-c"] if name.endswith(".csi") else []) + ["-o", ref, target],
+                               capture_output=True)
             else:
                 subprocess.run([ORACLE_BCF, "index", "-f"] + (["-t"] if name.endswith(".tbi") else []) + ["-o", ref, target],
                                capture_output=True)

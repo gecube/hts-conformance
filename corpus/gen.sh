@@ -11,6 +11,7 @@
 # `corpus/gen.sh slice3` builds only pe/, md/ and fastq/ (and the manifest) into an existing corpus;
 # `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
+# `corpus/gen.sh gvcf` only gvcf/ (gVCF pieces for concat --naive; needs mp/).
 # `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
 # `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
 # `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
@@ -198,6 +199,44 @@ for sx in M F; do
   clone "$data/mp/synth_$sx.bam" "$data/mp/synth_${sx}_gz.bam" && clone "$data/mp/synth_$sx.bam.bai" "$data/mp/synth_${sx}_gz.bam.bai"
   print -r -- "synth_${sx}_gz"$'\t'"synth.fa.gz" >> "$data/mp/pairs.txt"
 done
+fi
+
+# gvcf/ (`corpus/gen.sh gvcf`; needs mp/): gVCF pieces as GenACGT's PipelineExport writes them, one
+# `mpileup -r REGION | call -m --gvcf` per region of mp/synth_M.bam, as .vcf.gz and .bcf, for concat --naive (their
+# headers differ in the command lines only); list.vcf.txt and list.bcf.txt name them in order. And pieces whose
+# headers really differ: another sample name (other_sample), two samples (two_samples), an INFO line inserted before
+# the others (info_order), one appended (info_extra), INFO/DP retyped in place (info_retyped), a contig missing
+# (no_contig).
+if [[ $part == all || $part == gvcf ]] && [[ -f $data/mp/synth_M.bam ]]; then
+rm -rf "$data/gvcf" && mkdir -p "$data/gvcf"
+g=$data/gvcf
+i=0
+for r in chr1:1-150000 chr1:150001-300000 chr2 chrX chrY chrM; do
+  i=$((i + 1))
+  for ot ext in z vcf.gz b bcf; do
+    "$B" mpileup -f "$data/mp/synth.fa" -r $r -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou "$data/mp/synth_M.bam" 2> /dev/null \
+      | "$B" call -m --gvcf 1,5,10 -O$ot -o "$g/piece.$i.$ext" 2> /dev/null
+  done
+done
+for ext in vcf.gz bcf; do
+  for k in 1 2 3 4 5 6; do print -r -- "${g:A}/piece.$k.$ext"; done > "$g/list.${ext%.gz}.txt"
+  print -r -- OTHER > "$g/other.txt"
+  "$B" reheader -s "$g/other.txt" -o "$g/other_sample.$ext" "$g/piece.2.$ext"
+  "$B" view -h "$g/piece.2.$ext" > "$g/h.txt"
+  awk '!d && /^##INFO/ {print "##INFO=<ID=XX,Number=1,Type=Integer,Description=\"Inserted\">"; d=1} {print}' "$g/h.txt" > "$g/h_order.txt"
+  awk '/^#CHROM/ {print "##INFO=<ID=XX,Number=1,Type=Integer,Description=\"Appended\">"} {print}' "$g/h.txt" > "$g/h_extra.txt"
+  sed 's/^##INFO=<ID=DP,Number=1,Type=Integer/##INFO=<ID=DP,Number=1,Type=Float/' "$g/h.txt" > "$g/h_retyped.txt"
+  grep -v '^##contig=<ID=chrM,' "$g/h.txt" > "$g/h_noctg.txt"
+  "$B" reheader -h "$g/h_order.txt" -o "$g/info_order.$ext" "$g/piece.2.$ext"
+  "$B" reheader -h "$g/h_extra.txt" -o "$g/info_extra.$ext" "$g/piece.2.$ext"
+  "$B" reheader -h "$g/h_retyped.txt" -o "$g/info_retyped.$ext" "$g/piece.2.$ext"
+  "$B" reheader -h "$g/h_noctg.txt" -o "$g/no_contig.$ext" "$g/piece.2.$ext"
+  rm -f "$g"/h*.txt "$g/other.txt"
+done
+"$B" mpileup -f "$data/mp/synth.fa" -r chr2 -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou "$data/mp/synth_M.bam" \
+  "$data/mp/synth_F.bam" 2> /dev/null | "$B" call -m --gvcf 1,5,10 -Oz -o "$g/two_samples.vcf.gz" 2> /dev/null
+"$B" view -Ov -o "$g/plain.vcf" "$g/piece.2.vcf.gz"
+[[ $part == gvcf ]] && exit 0  # not in the manifest: the cases name these files ({data})
 fi
 
 # Slice 6: CRAM input (samtools 1.25 writes CRAM 3.1 by default). cram/:
