@@ -109,6 +109,13 @@ done
 python3 -I "$here/synth_fq.py" "$data/fastq" 4000 21
 "$root/oracle/prefix/bin/bgzip" -c "$data/fastq/casava_R1.fq" > "$data/fastq/casava_bgzf_R1.fq.gz"
 "$root/oracle/prefix/bin/bgzip" -c "$data/fastq/casava_R2.fq" > "$data/fastq/casava_bgzf_R2.fq.gz"
+# BGZF FASTQ damaged at its end (no EOF block, cut inside a block, junk after the EOF block), for import alone:
+# not in fastq/ so the 800-input FASTQ cases do not take them.
+mkdir -p "$data/fqbgzf"
+z=$data/fastq/casava_bgzf_R1.fq.gz
+head -c $(( $(wc -c < $z) - 28 )) $z > "$data/fqbgzf/noeof.fq.gz"
+head -c 300000 $z > "$data/fqbgzf/cut.fq.gz"
+{ cat $z; print junk } > "$data/fqbgzf/junk.fq.gz"
 for f in $src/samtools-1.25/test/bam2fq/*.fq.expected $src/samtools-1.25/test/import/*.fq; do
   clone "$f" "$data/fastq/up__${${f:t}%.expected}"
 done

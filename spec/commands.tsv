@@ -364,6 +364,12 @@ import_O_bam	3	fqpair	stdout_bam	import --no-PG -O bam -1 {in} -2 {in2}
 import_u_threads	3	fastq	stdout_bam	import -u -@ 4 --no-PG {in}
 import_pg	3	fastq	stdout	import {in}
 import_genacgt_pack	3	fqpair	files	import -@ 4 -1 {in} -2 {in2} -O bam -o {o:t.bam}
+import_bgzf_noeof	3	once	stdout	import --no-PG -s {data}/fqbgzf/noeof.fq.gz
+import_bgzf_noeof_threads	3	once	stdout	import --no-PG -@ 4 -s {data}/fqbgzf/noeof.fq.gz
+import_bgzf_cut	3	once	stdout	import --no-PG -s {data}/fqbgzf/cut.fq.gz
+import_bgzf_cut_threads	3	once	stdout	import --no-PG -@ 4 -s {data}/fqbgzf/cut.fq.gz
+import_bgzf_junk	3	once	stdout	import --no-PG -s {data}/fqbgzf/junk.fq.gz
+import_bgzf_junk_threads	3	once	stdout	import --no-PG -@ 4 -s {data}/fqbgzf/junk.fq.gz
 import_index_files	3	once	stdout	import --no-PG --i1 {data}/fastq/idx_I1.fq --i2 {data}/fastq/idx_I2.fq --r1 {data}/fastq/idx_R1.fq --r2 {data}/fastq/idx_R2.fq
 import_index_tags	3	once	stdout	import --no-PG --i1 {data}/fastq/idx_I1.fq --i2 {data}/fastq/idx_I2.fq --r1 {data}/fastq/idx_R1.fq --r2 {data}/fastq/idx_R2.fq --barcode-tag OX --quality-tag BZ
 import_usage	3	once	exit	import
