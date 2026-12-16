@@ -250,6 +250,10 @@ def expand(case, manifest, file_re):
             regs = [r for rid, r in vcf_regions(m["path"]) if rid != "missing"]
             if len(regs) >= 2:
                 out.append((f"{key}#2", m, args.replace("{regions2c}", shlex.quote(regs[-1] + "," + regs[0]))))
+        elif "{regions2d}" in args:  # two disjoint regions in header order (two contigs): a sorted stream
+            regs = dict(regions_for(m["path"]))
+            if "whole" in regs and "last" in regs:
+                out.append((f"{key}#2d", m, args.replace("{regions2d}", shlex.quote(regs["whole"]) + " " + shlex.quote(regs["last"]))))
         elif "{regions2}" in args:
             src = fasta_regions(m["path"]) if m["kind"] == "fasta" else vcf_regions(m["path"]) if m["kind"].startswith("vcf") \
                 else regions_for(m["path"])

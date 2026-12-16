@@ -16,7 +16,8 @@
 #            out_bam_rss as out_bam, and the port's peak RSS at most 2x the oracle's + 64 MiB (memory options are kept)
 #   args:    {in} input, {out} output path, {region} each region the harness derives ({mregion}: all but the unmapped
 #            "*", which samtools coverage 1.25 cannot take: it indexes its stats array with the iterator's tid, -2 for
-#            "*", and writes before the array), {regions2} two overlapping
+#            "*", and writes before the array), {regions2d} two disjoint regions on two contigs in header order (a
+#            sorted stream, as GenACGT gives `view -u FILE CONTIG... | coverage -`), {regions2} two overlapping
 #            regions; "<{in}" feeds the file on stdin, "<|{in}" through a pipe (it cannot seek); {in2} the second
 #            lane; {tmp} a temp-file prefix (sort -T);
 #            {hdr} the input's header plus one @CO line; {names} a read-name list (every 5th name and one missing)
@@ -799,8 +800,8 @@ cov	8	all	stdout	coverage {in}
 cov_region	8	indexed	stdout	coverage -r {mregion} {in}
 cov_genacgt	8	mp	stdout	coverage -r {mregion} {in}
 cov_genacgt_ref	8	mp	stdout	coverage --reference {ref} -r {mregion} {in}
-cov_genacgt_pipe	8	mp	stdout	view -u {in} {regions2} | coverage -
-cov_genacgt_pipe_ref	8	mp	stdout	view -u --reference {ref} {in} {regions2} | coverage --reference {ref} -
+cov_genacgt_pipe	8	mp	stdout	view -u {in} {regions2d} | coverage -
+cov_genacgt_pipe_ref	8	mp	stdout	view -u --reference {ref} {in} {regions2d} | coverage --reference {ref} -
 cov_cram	8	cram,crammp	stdout	coverage --reference {ref} {in}
 cov_cram_self	8	cramself	stdout	coverage {in}
 cov_cram_Q	8	crammp	stdout	coverage --reference {ref} -Q 13 -q 20 {in}
