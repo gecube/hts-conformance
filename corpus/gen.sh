@@ -12,6 +12,7 @@
 # `corpus/gen.sh slice4` only vcf/, vcfidx/, vcfpair/ and vcfbad/ (slice 4, bcftools).
 # `corpus/gen.sh slice5` only mp/ (slice 5, bcftools mpileup and call).
 # `corpus/gen.sh gvcf` only gvcf/ (gVCF pieces for concat --naive; needs mp/).
+# `corpus/gen.sh smp` only smp/ (samtools mpileup edge cases).
 # `corpus/gen.sh slice6` only cram/ (slice 6, CRAM input; needs mp/, pe/ and md/).
 # `corpus/gen.sh slice7` only mb/ (slice 7, minibwa index and map).
 # `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
@@ -239,6 +240,33 @@ done
 "$B" view -Ov -o "$g/plain.vcf" "$g/piece.2.vcf.gz"
 [[ $part == gvcf ]] && exit 0  # not in the manifest: the cases name these files ({data})
 fi
+
+# samtools mpileup (the text pileup, slices 5 and 6). smp/: synth_smp.py's reference (ref.fa, c2 shorter than its
+# @SQ length) and edge-case reads as BAM (edge.bam, and edge2.bam with other read groups and names), edge.bam as
+# CRAM 3.0 (edge.cram), each indexed; unsorted.bam, noidx.bam (no index); -l files (sites.txt: CHR<TAB>POS without
+# a final newline as GenACGT writes it; sites.bed, also gzipped; bad.bed, bad2.bed), -G rg.txt, -b list.txt and
+# badlist.txt. Not in the manifest: the cases name these files ({data}/smp/...).
+if [[ $part == all || $part == smp ]]; then
+rm -rf "$data/smp" && mkdir -p "$data/smp"
+d=$data/smp
+python3 -I "$here/synth_smp.py" ref "$d/ref.fa" && "$S" faidx "$d/ref.fa"
+python3 -I "$here/synth_smp.py" sam "$d/ref.fa" a 7 | "$S" sort --no-PG -o "$d/edge.bam" - 2>/dev/null
+python3 -I "$here/synth_smp.py" sam "$d/ref.fa" b 9 | "$S" sort --no-PG -o "$d/edge2.bam" - 2>/dev/null
+python3 -I "$here/synth_smp.py" sam "$d/ref.fa" a 7 | "$S" view -b --no-PG -o "$d/unsorted.bam" - 2>/dev/null
+"$S" index "$d/edge.bam" && "$S" index "$d/edge2.bam" && clone "$d/edge.bam" "$d/noidx.bam"
+"$S" view -C --no-PG -T "$d/ref.fa" --output-fmt-option version=3.0 -o "$d/edge.cram" "$d/edge.bam" 2>/dev/null
+"$S" index "$d/edge.cram"
+print -rn -- $'c1\t510\nc1\t1501\nc1\t1520\nc2\t1180\nc2\t1300\nc4\t20\nc3\t5\nc1\t2' > "$d/sites.txt"
+print -r -- $'# comment\nbrowser x\nc1\t100\t200\nc1\t150\t160\nc1\t1490\t1530\nc2\t1100\t1400\nc4\t0\t50\nc3\t10\t20' > "$d/sites.bed"
+gzip -c "$d/sites.bed" > "$d/sites.bed.gz"
+print -r -- $'c1\tx' > "$d/bad.bed"
+print -r -- $'c1\t20\t10' > "$d/bad2.bed"
+print -r -- a2 > "$d/rg.txt"
+print -r -- "$d/edge.bam"$'\n'"$d/edge2.bam" > "$d/list.txt"
+print -r -- "$d/edge.bam"$'\n'"$d/missing.bam" > "$d/badlist.txt"
+fi
+# smp/ is not in the manifest: building it alone leaves manifest.tsv as it is.
+[[ $part == smp ]] && { print "corpus: smp/ $(du -sh $data/smp | cut -f1)"; exit 0; }
 
 # Slice 6: CRAM input (samtools 1.25 writes CRAM 3.1 by default). cram/:
 #   htslib's own CRAM test SAMs (test/X#Y.sam with test/X.fa), each written by the oracle as CRAM 2.1, 3.0, 3.1 and

@@ -481,6 +481,81 @@ fuse_y	5	mp	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -
 mpsam	5	mpsam	stdout	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
 mpsam_region	5	mpsam	stdout	bcftools mpileup --no-version -r {region} -q 20 -Q 20 -a AD -I -f {ref} -Ov {in}
 mpsam_noref	5	samsynth	stdout	bcftools mpileup --no-version -a AD -Ov {in}
+# Slice 5: samtools mpileup, the text pileup (bam_plcmd.c), with GenACGT's arguments: Haplogroups (Y at listed
+# positions, -l CHR<TAB>POS, with or without the reference), AlignmentStats (a region, -q 30) and PersonSplit (the
+# mitochondrion, -d 100000); on mp (slice 5's BAMs with their reference) and mpsam. smp_e_*: corpus/gen.sh smp's
+# edge cases ({data}/smp: N, I, D, pads, clips, SEQ/QUAL "*", MAPQ 255, overlapping mates, orphans, filtered flags, a
+# 40-read stack, reads past the end of the reference, every aux type, two read groups) through each option.
+smp_y	5	mp	stdout	mpileup -A -Q 20 -r {region} -l {gx_sites} -f {ref} {in}
+smp_y_reference	5	mp	stdout	mpileup -A -Q 20 -r {region} -l {gx_sites} --reference {ref} {in}
+smp_y_noref	5	mp	stdout	mpileup -A -Q 20 -r {region} -l {gx_sites} {in}
+smp_stats	5	mp	stdout	mpileup -A -Q 20 -q 30 -f {ref} -r {region} {in}
+smp_mt	5	mp	stdout	mpileup -A -Q 20 -q 20 -d 100000 -r {region} -f {ref} {in}
+smp_mt_cap	5	mp	stdout	mpileup -A -Q 20 -q 20 -d 40 -f {ref} {in}
+smp_default	5	mp	stdout	mpileup {in}
+smp_f	5	mp	stdout	mpileup -f {ref} {in}
+smp_f_cols	5	mp	stdout	mpileup -f {ref} -s -O --output-BP-5 --output-QNAME --output-extra FLAG,POS,MAPQ,RNEXT,PNEXT,RLEN,ENDPOS,RG,NM,AS {in}
+smp_sam	5	mpsam	stdout	mpileup -A -Q 20 -q 30 -f {ref} -r {region} {in}
+smp_e_default	5	once	stdout	mpileup {data}/smp/edge.bam
+smp_e_f	5	once	stdout	mpileup -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_B	5	once	stdout	mpileup -B -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_E	5	once	stdout	mpileup -E -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_C	5	once	stdout	mpileup -C 50 -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_x	5	once	stdout	mpileup -x -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_d	5	once	stdout	mpileup -d 10 -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_d0	5	once	files_err	mpileup -d 0 -r c1:1490-1510 {data}/smp/edge.bam
+smp_e_dbig	5	once	files_err	mpileup -d 2000000 -r c1:1490-1510 {data}/smp/edge.bam
+smp_e_a	5	once	stdout	mpileup -a {data}/smp/edge.bam
+smp_e_aa	5	once	stdout	mpileup -aa -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_a_r	5	once	stdout	mpileup -a -r c2 -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_aa_r_empty	5	once	stdout	mpileup -aa -r c3 -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_aa_r_end	5	once	stdout	mpileup -aa -r c1:1990-2000 {data}/smp/edge.bam
+smp_e_cols	5	once	stdout	mpileup -s -O --output-BP-5 --output-QNAME -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_extra	5	once	files_err	mpileup --output-extra FLAG,RNAME,POS,MAPQ,RNEXT,PNEXT,RLEN,ENDPOS,RG,XA,Xc,XB,XS,XU,XH,XF,XZ,AS,XN,CIGAR,ZZZ -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_extra_sep	5	once	stdout	mpileup -a --output-extra XA,XF,XZ,QNAME --output-sep ';' --output-empty - {data}/smp/edge.bam
+smp_e_noins	5	once	stdout	mpileup --no-output-ins --no-output-del --no-output-ends --reverse-del -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_noins2	5	once	stdout	mpileup --no-output-ins --no-output-ins --no-output-del --no-output-del --no-output-ins-mods {data}/smp/edge.bam
+smp_e_all_reads	5	once	stdout	mpileup -A -Q 0 -q 0 --ff 0 -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_y	5	once	stdout	mpileup -A -Q 20 -r c1 -l {data}/smp/sites.txt -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_y_noref	5	once	stdout	mpileup -A -Q 20 -r c1 -l {data}/smp/sites.txt {data}/smp/edge.bam
+smp_e_stats	5	once	stdout	mpileup -A -Q 20 -q 30 -f {data}/smp/ref.fa -r c2 {data}/smp/edge.bam
+smp_e_mt	5	once	stdout	mpileup -A -Q 20 -q 20 -d 100000 -r c1 -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_l	5	once	stdout	mpileup -l {data}/smp/sites.txt -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_bed_a	5	once	stdout	mpileup -A -l {data}/smp/sites.bed -a -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_bed_aa	5	once	stdout	mpileup -l {data}/smp/sites.bed -aa {data}/smp/edge.bam
+smp_e_bedgz	5	once	stdout	mpileup -l {data}/smp/sites.bed.gz -f {data}/smp/ref.fa {data}/smp/edge.bam
+smp_e_rf	5	once	stdout	mpileup --rf PAIRED --ff DUP -A {data}/smp/edge.bam
+smp_e_G	5	once	stdout	mpileup -G {data}/smp/rg.txt {data}/smp/edge.bam
+smp_e_6	5	once	stdout	mpileup -6 -Q 0 {data}/smp/edge.bam
+smp_e_R	5	once	files_err	mpileup -R -r c1:1-10 {data}/smp/edge.bam {data}/smp/edge2.bam
+smp_e_two	5	once	files_err	mpileup -f {data}/smp/ref.fa {data}/smp/edge.bam {data}/smp/edge2.bam
+smp_e_b	5	once	stdout	mpileup -b {data}/smp/list.txt -a -s
+smp_e_X	5	once	stdout	mpileup -X -r c1:100-300 {data}/smp/edge.bam {data}/smp/edge2.bam {data}/smp/edge.bam.bai {data}/smp/edge2.bam.bai
+smp_e_o	5	once	files	mpileup -s -f {data}/smp/ref.fa -o {o:pile.txt} {data}/smp/edge.bam
+smp_e_verbosity	5	once	files_err	mpileup --verbosity 4 --write-index -r c4 {data}/smp/edge.bam
+smp_e_unsorted	5	once	files_err	mpileup {data}/smp/unsorted.bam
+smp_err_usage	5	once	files_err	mpileup
+smp_err_noinput	5	once	files_err	mpileup -A
+smp_err_BE	5	once	files_err	mpileup -B -E {data}/smp/edge.bam
+smp_err_ff	5	once	files_err	mpileup --ff BOGUS {data}/smp/edge.bam
+smp_err_rf	5	once	files_err	mpileup --rf X1 {data}/smp/edge.bam
+smp_err_noidx	5	once	files_err	mpileup -r c1 {data}/smp/noidx.bam
+smp_err_region	5	once	files_err	mpileup -r nosuch {data}/smp/edge.bam
+smp_err_region_rev	5	once	files_err	mpileup -r c1:50-10 {data}/smp/edge.bam
+smp_err_l_missing	5	once	files_err	mpileup -l {data}/smp/missing.txt {data}/smp/edge.bam
+smp_err_l_bad	5	once	files_err	mpileup -l {data}/smp/bad.bed {data}/smp/edge.bam
+smp_err_l_end	5	once	files_err	mpileup -l {data}/smp/bad2.bed {data}/smp/edge.bam
+smp_err_G_missing	5	once	files_err	mpileup -G {data}/smp/missing.txt {data}/smp/edge.bam
+smp_err_f_missing	5	once	exit	mpileup -f {data}/smp/missing.fa {data}/smp/edge.bam
+smp_err_in_missing	5	once	files_err	mpileup {data}/smp/missing.bam
+smp_err_b_bad	5	once	files_err	mpileup -b {data}/smp/badlist.txt
+smp_err_b_missing	5	once	files_err	mpileup -b {data}/smp/missing.txt
+smp_err_bX	5	once	files_err	mpileup -X -b {data}/smp/list.txt
+smp_err_X_odd	5	once	files_err	mpileup -X {data}/smp/edge.bam
+smp_err_opt	5	once	files_err	mpileup -z {data}/smp/edge.bam
+smp_err_longopt	5	once	files_err	mpileup --bogus {data}/smp/edge.bam
+smp_err_threads	5	once	files_err	mpileup --threads 2 {data}/smp/edge.bam
+smp_err_out	5	once	files_err	mpileup -o {data}/smp/missing/out.txt {data}/smp/edge.bam
 # Slice 6: CRAM input (GenACGT reads lab CRAMs: collate | fastq to align again, view, index, mpileup).
 #   inputs:  cram (each CRAM with the reference it was written against, {ref}), cramself (CRAMs that decode without a
 #            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM),
@@ -520,6 +595,20 @@ cram_markdup	6	crammd	out_bam	markdup --no-PG {in} {out}
 cram_markdup_genacgt	6	crammd	files	markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} {in} {o:x.bam}##idx##{o:x.bam.bai}
 cram_markdup_pipe	6	crampe	files	fixmate -m -u - - <{in} | sort -u --no-PG - | markdup -@ 2 --write-index -f {o:md.txt} -T {rtmp} - {o:x.bam}##idx##{o:x.bam.bai}
 fuse_cram_gvcf_m	6	crammp	files	bcftools mpileup --no-version -f {ref} -G {gx_rg} -q 20 -Q 20 -d 500 -a FORMAT/AD,FORMAT/DP -Ou {in} | bcftools call --no-version -m --gvcf 1,4,10 --ploidy-file {gx_ploidy} -S {gx_samples_m} -Oz -o {o:piece.vcf.gz}
+# samtools mpileup on CRAM (GenACGT reads a lab's CRAM the same way): slice 5's arguments on crammp, and the edge
+# cases as CRAM 3.0 ({data}/smp/edge.cram), the reference from -f, --reference or --input-fmt-option.
+cram_smp_y	6	crammp	stdout	mpileup -A -Q 20 -r {region} -l {gx_sites} -f {ref} {in}
+cram_smp_y_reference	6	crammp	stdout	mpileup -A -Q 20 -r {region} -l {gx_sites} --reference {ref} {in}
+cram_smp_stats	6	crammp	stdout	mpileup -A -Q 20 -q 30 -f {ref} -r {region} {in}
+cram_smp_mt	6	crammp	stdout	mpileup -A -Q 20 -q 20 -d 100000 -r {region} -f {ref} {in}
+cram_smp_f	6	crammp	stdout	mpileup -f {ref} -s --output-extra MD,NM,RG {in}
+cram_smp_e_f	6	once	stdout	mpileup -f {data}/smp/ref.fa {data}/smp/edge.cram
+cram_smp_e_y	6	once	stdout	mpileup -A -Q 20 -r c1 -l {data}/smp/sites.txt -f {data}/smp/ref.fa {data}/smp/edge.cram
+cram_smp_e_y_reference	6	once	stdout	mpileup -A -Q 20 -r c1 -l {data}/smp/sites.txt --reference {data}/smp/ref.fa {data}/smp/edge.cram
+cram_smp_e_fmtopt	6	once	stdout	mpileup -A -Q 20 -r c2 --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+cram_smp_e_aa	6	once	stdout	mpileup -aa -r c3 -f {data}/smp/ref.fa {data}/smp/edge.cram
+cram_smp_e_extra	6	once	stdout	mpileup --output-extra FLAG,POS,RG,XA,XF,XZ,MD,NM -O -s -f {data}/smp/ref.fa {data}/smp/edge.cram
+cram_smp_e_two	6	once	files_err	mpileup -f {data}/smp/ref.fa {data}/smp/edge.cram {data}/smp/edge2.bam
 # CRAM cut exactly at a container boundary (cramnoeof, corpus/gen.sh, with its reference and a .crai of its own),
 # stderr compared: hts_close warns "EOF marker is absent" when the reading stopped at the end of the file without the EOF
 # container (cram_eof() == 2): from a pipe too, and after a region query that read to the end. With -@ only when not
