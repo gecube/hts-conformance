@@ -46,6 +46,8 @@ view_threads	1	all	stdout	view -@ 4 -h --no-PG {in}
 view_stdin	1	all	stdout	view -h --no-PG - <{in}
 view_region	1	indexed	stdout	view {in} {region}
 view_regions2	1	indexed	stdout	view {in} {regions2}
+view_regions2_threads	1	indexed	stdout	view -@ 4 {in} {regions2}
+view_region_threads_c	1	indexed	stdout	view -@ 2 -c {in} {region}
 view_region_c	1	indexed	stdout	view -c {in} {region}
 view_keep_tag	1	all	stdout	view --keep-tag RG,NM --no-PG {in}
 view_b	1	all	out_bam	view -b --no-PG -o {out} {in}
