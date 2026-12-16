@@ -237,11 +237,14 @@ def expand(case, manifest, file_re):
         if file_re and not re.search(file_re, key):
             continue
         args = case["args"]
-        if "{region}" in args:
+        if "{region}" in args or "{mregion}" in args:
             src = fasta_regions(m["path"]) if m["kind"] == "fasta" else vcf_regions(m["path"]) if m["kind"].startswith("vcf") \
                 else regions_for(m["path"])
+            ph = "{region}" if "{region}" in args else "{mregion}"
             for rid, reg in src:
-                out.append((f"{key}#{rid}", m, args.replace("{region}", shlex.quote(reg))))
+                if ph == "{mregion}" and rid == "unmapped":
+                    continue
+                out.append((f"{key}#{rid}", m, args.replace(ph, shlex.quote(reg))))
         elif "{regions2c}" in args:  # two regions joined by a comma (bcftools -r)
             regs = [r for rid, r in vcf_regions(m["path"]) if rid != "missing"]
             if len(regs) >= 2:
