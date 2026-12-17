@@ -159,3 +159,7 @@ hdrtext_view_threads	hdrtext/hdrtext_empty.sam	expect serial SAM (row 27)
 hdrtext_view_threads	hdrtext/hdrtext_noat.sam	expect serial SAM (row 27)
 hdrtext_sort_threads_stdout	hdrtext/hdrtext_empty.sam	expect serial SAM (row 27)
 hdrtext_sort_threads_stdout	hdrtext/hdrtext_noat.sam	expect serial SAM (row 27)
+#
+# cramout_embed2_missing_ctg_threads (row 28): samtools 1.25's threaded CRAM writer, switching to embed_ref=2 because the
+# reference lacks chrX, fails in some runs ("[E::cram_put_bam_seq] Reference id 4 is outside the header range", exit 1).
+cramout_embed2_missing_ctg_threads	once	row 28 (threaded embed_ref=2 switch)
