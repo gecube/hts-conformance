@@ -1156,3 +1156,18 @@ usage_bcf_mpileup_long	5	once	files_err	bcftools mpileup --bogus
 usage_bcf_mpileup_short	5	once	files_err	bcftools mpileup -Y
 usage_bcf_mpileup_missing	5	once	files_err	bcftools mpileup --fasta-ref
 usage_bcf_mpileup_none	5	once	files_err	bcftools mpileup
+
+# SAM header text with one fault each (hdrtext: harness/diff.py HDRTEXT, the same text as SAM, BAM, CRAM 2.1 and
+# CRAM 3.1 with its CRCs right, built from a fixed text so the bytes do not depend on where the corpus lives): an
+# unprintable first byte, a bad key, a missing tab, a malformed tag, a line past the 320 bytes htslib quotes, a NUL, an
+# aligner's log line, an empty line, a too-short text, @SQ without SN or LN or with two LN, duplicate @SQ, an SN that
+# is an earlier AN, @RG without ID, duplicate @RG, @PG with two IDs and PP links to a missing and to its own line, CRLF.
+# htslib's header.c reports each (sam_hrecs_error with the line number and the line quoted; sam_hrecs_update_hashes;
+# sam_hdr_link_pg's and sam_hdr_sanitise's warnings) or reads on.
+hdrtext_view	6	hdrtext	files_err	view -h --no-PG -T {ref} {in}
+hdrtext_view_pg	6	hdrtext	files_err	view -h -T {ref} {in}
+hdrtext_view_c_stdin	6	hdrtext	files_err	view -c -T {ref} - <{in}
+hdrtext_view_threads	6	hdrtext	files_err	view -@ 4 -h --no-PG -T {ref} {in}
+hdrtext_flagstat	6	hdrtext	files_err	flagstat {in}
+hdrtext_reheader	6	hdrtext	files_err	reheader --no-PG {in} {data}/sorted/htslib-1.25__test__c1#bounds.bam | view -H --no-PG -
+hdrtext_cat_h	6	hdrtext	files_err	cat --no-PG -h {in} -o {o:x.bam} {data}/sorted/htslib-1.25__test__c1#bounds.bam

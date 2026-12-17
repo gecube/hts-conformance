@@ -122,3 +122,12 @@ cramhdr_mpileup	*	expect htslib#2240 (row 23)
 cramhdr_mpileup_stdin	*	expect htslib#2240 (row 23)
 cramhdr_bmpileup	*	expect htslib#2240 (row 23)
 cramhdr_bmpileup_threads_stdin	*	expect htslib#2240 (row 23)
+# hdrtext_* (row 23): the CRAMs whose header text htslib refuses fail in cram_dopen the same way; the BAM and SAM
+# inputs print no hts_open_format line, which the rewrite leaves as it is.
+hdrtext_view	*	expect htslib#2240 (row 23)
+hdrtext_view_pg	*	expect htslib#2240 (row 23)
+hdrtext_view_c_stdin	*	expect htslib#2240 (row 23)
+hdrtext_view_threads	*	expect htslib#2240 (row 23)
+hdrtext_flagstat	*	expect htslib#2240 (row 23)
+hdrtext_reheader	*	expect htslib#2240 (row 23)
+hdrtext_cat_h	*	expect htslib#2240 (row 23)

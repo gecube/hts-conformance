@@ -157,6 +157,8 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] in ("sam", "samgz") and m["name"].endswith("synth_small")]
     if sel == "cramhdr":  # CRAMs whose file definition or header container is damaged (cramhdr_inputs)
         return cramhdr_inputs(manifest)
+    if sel == "hdrtext":  # damaged SAM header text as CRAM 2.1, CRAM 3.1, BAM and SAM (hdrtext_inputs)
+        return hdrtext_inputs(manifest)
     if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
         return cut_inputs(sel, manifest)
     if sel == "fasta":
@@ -310,6 +312,128 @@ def cramhdr_inputs(manifest):
     return out
 
 
+# SAM header text with one fault each, the same text as SAM, BAM, CRAM 2.1 (no CRCs) and CRAM 3.1 (CRCs right), so
+# htslib's header.c reports it (sam_hrecs_error: what, the line number, the line quoted up to 320 bytes and the
+# first newline or NUL; sam_hrecs_update_hashes, sam_hdr_link_pg, sam_hdr_sanitise, warn_if_known_stderr) or reads on.
+# The text is fixed here, not taken from a corpus file (a CRAM written with -T holds the reference's path in @SQ UR,
+# which changes the header block's size and compression with where the corpus lives). The records are c1#bounds' (one
+# @SQ, c1, 10 bases): taken from the corpus BAM after its header, and from the corpus CRAMs after their header
+# container, whose bytes do not depend on that path.
+_HD = b"@HD\tVN:1.6\tSO:coordinate\n"
+_SQ = b"@SQ\tSN:c1\tLN:10\n"
+HDRTEXT = {
+    "noat": _HD + b"\x01\xffSQ\tSN:c1\tLN:10\n",  # not '@' (line 2, unprintable bytes)
+    "key": _HD + b"@S1\tSN:c1\tLN:10\n",  # no two-letter key
+    "tab": _HD + b"@SQ SN:c1 LN:10\n",  # missing tab
+    "kv": _HD + b"@SQ\tSN:c1\tLN10\n",  # malformed key:value
+    "long": _HD + b"@SQ\tSN:" + b"c" * 400 + b"\tLN\n",  # quoted line cut at 320 bytes
+    "nul": _HD + b"@SQ\tSN:c1\tL\x00N:10\n" + _SQ,  # the quote stops at the NUL
+    "known": _HD + b"@SQ [M::mem_pestat] # candidate unique pairs\n",  # missing tab + known_stderr's advice
+    "empty": _HD + b"\n" + _SQ,  # an empty line
+    "short": b"@H",  # too short (CRAM); no newline (BAM)
+    "nosn": _HD + b"@SQ\tLN:10\n",
+    "noln": _HD + b"@SQ\tSN:c1\tLN:0\n",
+    "twoln": _HD + b"@SQ\tSN:c1\tLN:10\tLN:11\n",
+    "dupsq": _HD + _SQ + _SQ,
+    "anclash": _HD + b"@SQ\tSN:c1\tLN:10\tAN:c2\n@SQ\tSN:c2\tLN:10\n",  # SN: of an earlier AN: (a warning)
+    "norg": _HD + _SQ + b"@RG\tSM:x\n",
+    "duprg": _HD + _SQ + b"@RG\tID:g\tSM:x\n@RG\tID:g\tSM:y\n",  # a warning
+    "pg": _HD + _SQ + b"@PG\tID:a\tPP:b\n@PG\tID:c\tID:d\tPP:c\n",  # multiple IDs; PP to a missing and to itself
+    "crlf": b"@HD\tVN:1.6\r\n@SQ\tSN:c1\tLN:10\r\n",
+}
+
+
+def _bgzf(data):
+    """BGZF blocks of `data` and the EOF block."""
+    import zlib
+    out = bytearray()
+    for i in range(0, len(data), 0xff00):
+        chunk = data[i:i + 0xff00]
+        co = zlib.compressobj(6, zlib.DEFLATED, -15)
+        cdata = co.compress(chunk) + co.flush()
+        out += b"\x1f\x8b\x08\x04\0\0\0\0\0\xff\x06\0BC\x02\0" + (len(cdata) + 25).to_bytes(2, "little")
+        out += cdata + (zlib.crc32(chunk) & 0xffffffff).to_bytes(4, "little") + len(chunk).to_bytes(4, "little")
+    return bytes(out) + bytes.fromhex("1f8b08040000000000ff0600424302001b0003000000000000000000")
+
+
+def _itf8_enc(x):
+    if x < 0x80:
+        return bytes([x])
+    if x < 0x4000:
+        return bytes([0x80 | x >> 8, x & 0xff])
+    if x < 0x200000:
+        return bytes([0xc0 | x >> 16, x >> 8 & 0xff, x & 0xff])
+    return bytes([0xe0 | x >> 24, x >> 16 & 0xff, x >> 8 & 0xff, x & 0xff])
+
+
+def hdrtext_cram(d, text):
+    """CRAM `d` with its header container replaced by one raw block holding `text` (CRCs computed for 3.x), and a
+    fixed file id."""
+    import zlib
+    v3 = d[4] >= 3
+    c0 = 26
+    o = c0 + 4
+    for _ in range(4):
+        _, o = _itf8(d, o)
+    o = _ltf8_skip(d, _ltf8_skip(d, o))
+    _, o = _itf8(d, o)
+    nl, o = _itf8(d, o)
+    for _ in range(nl):
+        _, o = _itf8(d, o)
+    end = o + (4 if v3 else 0) + int.from_bytes(d[c0:c0 + 4], "little", signed=True)
+    data = len(text).to_bytes(4, "little") + text
+    blk = b"\0\0" + _itf8_enc(0) + _itf8_enc(len(data)) + _itf8_enc(len(data)) + data
+    if v3:
+        blk += (zlib.crc32(blk) & 0xffffffff).to_bytes(4, "little")
+    ch = len(blk).to_bytes(4, "little") + b"\0" * 6 + b"\x01\0"  # ref, start, span, n_rec, counter, bases; 1 block
+    if v3:
+        ch += (zlib.crc32(ch) & 0xffffffff).to_bytes(4, "little")
+    return d[:6] + b"hdrtext".ljust(20, b"\0") + ch + blk + d[end:]
+
+
+def hdrtext_inputs(manifest):
+    """The HDRTEXT rows: each text as SAM, BAM, CRAM 2.1 and 3.1, written once under harness/out/hdrtext."""
+    import zlib
+    by_name = {m["name"]: m for m in manifest}
+    with open(by_name["htslib-1.25__test__c1#bounds"]["path"], "rb") as f:
+        z, raw = f.read(), b""
+    while z:  # every BGZF block
+        dz = zlib.decompressobj(31)
+        raw += dz.decompress(z)
+        z = dz.unused_data
+    lt = int.from_bytes(raw[4:8], "little")
+    o = 8 + lt + 4
+    for _ in range(int.from_bytes(raw[8 + lt:12 + lt], "little")):
+        o += 4 + int.from_bytes(raw[o:o + 4], "little") + 4
+    bam_recs = raw[o:]
+    with open(by_name["sam_htslib-1.25__test__c1#bounds"]["path"], "rb") as f:
+        sam_recs = b"".join(l for l in f.read().splitlines(True) if not l.startswith(b"@"))
+    crams = {}
+    for ver in ("v21", "v31"):
+        m = by_name[f"cram_c1#bounds.{ver}"]
+        with open(m["path"], "rb") as f:
+            crams[ver] = f.read()
+        ref = m["path2"]
+    out = []
+    for v, text in HDRTEXT.items():
+        made = {
+            "sam": (text if text.endswith(b"\n") else text + b"\n") + sam_recs,
+            "bam": _bgzf(b"BAM\1" + len(text).to_bytes(4, "little") + text + (1).to_bytes(4, "little")
+                         + (3).to_bytes(4, "little") + b"c1\0" + (10).to_bytes(4, "little") + bam_recs),
+            "v21.cram": hdrtext_cram(crams["v21"], text),
+            "v31.cram": hdrtext_cram(crams["v31"], text),
+        }
+        for ext, data in made.items():
+            path = os.path.join(OUT, "hdrtext", f"{v}.{ext}")
+            if not os.path.exists(path) or open(path, "rb").read() != data:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".part", path)
+            out.append(dict(name=f"hdrtext_{v}.{ext}", path=path, kind="hdrtext", indexed=False, path2=ref))
+    return out
+
+
 # htslib#2240: cram_dopen fails without setting errno when the file definition or the header container cannot be
 # read, so samtools 1.25 reports whatever errno was left (ENOENT from the loader on macOS, none on Linux, cleared by
 # -@, ENOTTY in coverage...). The ports print what the proposed fix (errno = EINVAL) gives instead
@@ -332,6 +456,8 @@ def expect_htslib_2240(err):
             fix_next = False
             if l.startswith("[mpileup] failed to open"):  # error_errno: strerror always, "Success" for 0 on glibc
                 l = l[:l.rindex(": ")] + ": Invalid argument"
+            elif l.startswith("[main_cat] ERROR: fail to read the header from"):  # a plain fprintf: no errno
+                pass
             else:  # print_error_errno: ": strerror" only when errno is set
                 for t in ERRNO_TEXTS:
                     if l.endswith(": " + t):
