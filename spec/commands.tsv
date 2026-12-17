@@ -6,7 +6,9 @@
 #            cut (BAMs cut inside a BGZF block: in a block's data or its header; derived under harness/out/cut),
 #            cutsam (BGZF SAM, likewise), cutvcf (BGZF VCF and BCF, likewise; cutvcfgz the VCF ones),
 #            sam/samgz (sorted/ and synth BAMs as plain and BGZF SAM; samall both, samidx the BGZF ones with a .bai,
-#            samsynth synth/small.bam as both), sambad (malformed SAM), mpsam (mp/ as BGZF SAM, indexed, {ref})
+#            samsynth synth/small.bam as both), sambad (malformed SAM), mpsam (mp/ as BGZF SAM, indexed, {ref}),
+#            samchunk (SAM over many 240,000-byte chunks: a bad line deep in, a last line at a chunk's end;
+#            samchunkbad the bad-line ones)
 #   compare: stdout      stdout bytes and exit code must equal the oracle's
 #            exit        exit code only
 #            out_bam     {out} decoded by the oracle (view -h --no-PG) must equal; exit codes equal
@@ -126,6 +128,14 @@ sam_bad_view_c	1	sambad	files_err	view -c {in}
 sam_bad_flagstat	1	sambad	files_err	flagstat {in}
 sam_bad_flagstat_threads	1	sambad	files_err	flagstat -@ 2 {in}
 sam_bad_index	1	sambad	files_err	index -o {o:x.bai} {in}
+# SAM over many of the threaded reader's 240,000-byte chunks (samchunk: harness/diff.py samchunk_inputs): a line that
+# does not parse deep in the file, as plain, gzip and BGZF text, and a valid text whose last line, without a newline,
+# ends where a chunk does. With -@ samtools 1.25 loses records on both; the ports read them as without threads and are
+# held to the oracle's run without threads (spec/known.tsv "expect serial SAM", KNOWN_DISCREPANCIES.md row 27).
+samchunk_view	1	samchunk	files_err	view -h --no-PG {in}
+samchunk_view_threads	1	samchunk	files_err	view -@ 4 -h --no-PG {in}
+samchunk_view_pipe_threads	1	samchunk	files_err	view -@ 2 -h --no-PG - <|{in}
+samchunk_flagstat_threads	1	samchunk	files_err	flagstat -@ 2 {in}
 cut_view	1	cut,cutsam	files_err	view -h --no-PG {in}
 cut_view_c	1	cut,cutsam	files_err	view -c {in}
 cut_view_threads	1	cut	files	view -@ 4 -c {in}
@@ -274,6 +284,9 @@ sam_merge_self	2	samall	out_bam	merge -s 42 --no-PG -o {out} {in} {in}
 sam_merge_threads	2	samsynth	out_bam	merge -s 42 -@ 4 --no-PG -o {out} {in} {in}
 sam_bad_sort	2	sambad	files_err	sort --no-PG -o {o:x.bam} {in}
 sam_bad_sort_threads	2	sambad	files_err	sort -@ 2 --no-PG -o {o:x.bam} {in}
+# sort -@ also merges its in-memory blocks ("merging from 0 files and N in-memory blocks"), which its run without threads
+# does not: only the inputs that fail before the merge (samchunkbad) compare against that run.
+samchunk_sort_threads	2	samchunkbad	files_err	sort -@ 2 --no-PG -o {o:x.bam} {in}
 cut_sort	2	cut,cutsam	files_err	sort --no-PG -o {o:x.bam} {in}
 cut_sort_threads	2	cut	files	sort -@ 4 --no-PG -o {o:x.bam} {in}
 cut_sort_stdin	2	cut,cutsam	files_err	sort --no-PG -o {o:x.bam} - <{in}
@@ -388,6 +401,7 @@ cut_markdup_threads	3	cut	files	markdup -@ 4 --no-PG {in} {o:x.bam}
 cut_markdup_stdin	3	cut,cutsam	files_err	markdup --no-PG - {o:x.bam} <{in}
 cut_fastq	3	cut,cutsam	files_err	fastq {in}
 cut_fastq_pipe	3	cut,cutsam	files_err	fastq - <|{in}
+samchunk_fastq_threads	3	samchunk	files_err	fastq -@ 2 {in}
 import_genacgt	3	fastq	stdout_bam	import -u -i -s - <{in}
 import_s	3	fastq	stdout	import --no-PG -s {in}
 import_single	3	fastq	stdout	import --no-PG {in}
@@ -1238,7 +1252,7 @@ usage_bcf_mpileup_none	5	once	files_err	bcftools mpileup
 hdrtext_view	6	hdrtext	files_err	view -h --no-PG -T {ref} {in}
 hdrtext_view_pg	6	hdrtext	files_err	view -h -T {ref} {in}
 hdrtext_view_c_stdin	6	hdrtext	files_err	view -c -T {ref} - <{in}
-hdrtext_view_threads	6	hdrtext	files	view -@ 4 -h --no-PG -T {ref} {in}
+hdrtext_view_threads	6	hdrtext	files_err	view -@ 4 -h --no-PG -T {ref} {in}
 hdrtext_flagstat	6	hdrtext	files_err	flagstat {in}
 hdrtext_reheader	6	hdrtext	files_err	reheader --no-PG {in} {data}/sorted/htslib-1.25__test__c1#bounds.bam | view -H --no-PG -
 hdrtext_cat_h	6	hdrtext	files_err	cat --no-PG -h {in} -o {o:x.bam} {data}/sorted/htslib-1.25__test__c1#bounds.bam

@@ -140,3 +140,22 @@ hdrtext_sort_threads_stdout	*	expect htslib#2240 (row 23)
 # memory options appended (harness/diff.py expect_mb_map_usage).
 mb_map_usage	*	expect minibwa map usage (row 25)
 mb_map_help	*	expect minibwa map usage (row 25)
+#
+# row 27: with -@ samtools 1.25 parses SAM text in 240,000-byte chunks on its threads and loses the whole chunk that
+# holds a line that does not parse (no "Parse error at line", a timing-dependent errno, close -5), and drops a last
+# line without a newline that ends where a full chunk read ends. The ports read SAM text as without threads: the
+# harness runs the oracle again without its thread options (harness/diff.py serial_args) and the port must match that.
+sam_bad_view_threads	*	expect serial SAM (row 27)
+sam_bad_flagstat_threads	*	expect serial SAM (row 27)
+sam_bad_sort_threads	*	expect serial SAM (row 27)
+samchunk_view_threads	*	expect serial SAM (row 27)
+samchunk_view_pipe_threads	*	expect serial SAM (row 27)
+samchunk_flagstat_threads	*	expect serial SAM (row 27)
+samchunk_sort_threads	*	expect serial SAM (row 27)
+samchunk_fastq_threads	*	expect serial SAM (row 27)
+# hdrtext: the SAM inputs whose header text has an empty line or a line not starting with '@' (the first line the
+# threaded reader parses, which does not parse); the "*" rows above still rewrite the CRAM inputs for htslib#2240, and the serial run too.
+hdrtext_view_threads	hdrtext/hdrtext_empty.sam	expect serial SAM (row 27)
+hdrtext_view_threads	hdrtext/hdrtext_noat.sam	expect serial SAM (row 27)
+hdrtext_sort_threads_stdout	hdrtext/hdrtext_empty.sam	expect serial SAM (row 27)
+hdrtext_sort_threads_stdout	hdrtext/hdrtext_noat.sam	expect serial SAM (row 27)

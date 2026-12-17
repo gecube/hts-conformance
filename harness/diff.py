@@ -80,7 +80,8 @@ def load_known():
 
 
 # spec/known.tsv rows whose reason starts "expect": the port must match the oracle's output as that rule rewrites it
-# (expect_htslib_2240, expect_mb_map_usage); input "*" stands for every input of the case. A match is a pass, a mismatch a failure.
+# (expect_htslib_2240, expect_mb_map_usage, serial_args); input "*" stands for every input of the case. A match is a
+# pass, a mismatch a failure.
 EXPECT = {}
 
 
@@ -161,6 +162,10 @@ def inputs_for(case, manifest):
         return hdrtext_inputs(manifest)
     if sel == "tidrange":  # BAMs with a record whose tid or mtid is past the targets or below -1 (tidrange_inputs)
         return tidrange_inputs(manifest)
+    if sel == "samchunk":  # SAM over many of htslib's threaded-reader chunks: a bad line deep in, a last line cut
+        return samchunk_inputs()  # at a chunk's end (samchunk_inputs)
+    if sel == "samchunkbad":  # the bad-line ones only
+        return [m for m in samchunk_inputs() if "_bad." in m["name"]]
     if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
         return cut_inputs(sel, manifest)
     if sel == "fasta":
@@ -541,6 +546,64 @@ def expect_mb_map_usage(run):
         out["stdout"] = os.path.join(os.path.dirname(run["work"]), "expect-stdout")
         with open(out["stdout"], "wb") as f:
             f.write(text + MB_MAP_USAGE_PORT)
+    return out
+
+
+# An expected output (KNOWN_DISCREPANCIES.md row 27): with -@/--threads on SAM text, samtools 1.25 parses the text in
+# chunks of 240,000 bytes on its threads (htslib's sam_dispatcher_read and sam_parse_worker). A line that does not
+# parse loses its whole chunk (the records before it in that chunk are never returned), with no "Parse error at line"
+# warning, an errno ("error reading file" with or without ": Input/output error") that depends on which thread met the
+# error first (htslib#2241), and closing the file then fails with -5. The ports read SAM text as without threads. For
+# the cases spec/known.tsv marks "expect serial SAM", the oracle runs the command again without its thread options and
+# the port must match that run (stdout, files, stderr and exit code as the case's compare mode says).
+THREAD_OPT = re.compile(r"(?<!\S)(?:-@ ?\d+|--threads[= ]\d+)(?: |$)")
+
+
+def serial_args(args):
+    """The command without its thread options (-@ N, -@N, --threads N, --threads=N), in every stage."""
+    out = THREAD_OPT.sub("", args).rstrip()
+    if out == args:
+        raise SystemExit(f"expect serial SAM on a command without a thread option: {args}")
+    return out
+
+
+# SAM text in many of htslib's 240,000-byte chunks (row 27), as plain text, gzip and BGZF, written once under
+# harness/out/samchunk (the same bytes every run). bad: line 80,003 (after the header line and 80,001 records) is
+# empty; about 4.5 MB, 19 chunks, so threaded samtools 1.25 loses the chunk that holds it. noeol: valid, its record
+# text exactly 240,000 bytes with no newline after the last record, so threaded samtools 1.25 reads a full chunk, keeps
+# the last line for the next one, meets the end of the file and drops it (exit 0, one record fewer).
+SAMCHUNK_BAD = (100000, 80000)
+
+
+def _samchunk_rec(i, name=None):
+    return b"%s\t0\tc1\t%d\t60\t10M\t*\t0\t0\tACGTACGTAC\tIIIIIIIIII\n" % (name or b"r%d" % i, i % 99000 + 1)
+
+
+def samchunk_inputs():
+    import gzip
+    head = b"@SQ\tSN:c1\tLN:100000\n"
+    n, bad = SAMCHUNK_BAD
+    bad_text = head + b"".join(_samchunk_rec(i) + (b"\n" if i == bad else b"") for i in range(n))
+    recs, size = [], 0
+    while size + 2 * len(_samchunk_rec(len(recs))) <= 240000:
+        recs.append(_samchunk_rec(len(recs)))
+        size += len(recs[-1])
+    i = len(recs)
+    last = _samchunk_rec(i)
+    last = _samchunk_rec(i, b"r%d" % i + b"x" * (240000 - size - len(last) + 1))[:-1]  # the name pads it out
+    noeol_text = head + b"".join(recs) + last
+    assert len(noeol_text) - len(head) == 240000
+    made = {"bad.sam": bad_text, "bad.gzip.sam.gz": gzip.compress(bad_text, 6, mtime=0),
+            "bad.bgzf.sam.gz": _bgzf(bad_text), "noeol.sam": noeol_text, "noeol.bgzf.sam.gz": _bgzf(noeol_text)}
+    out = []
+    for name, data in made.items():
+        path = os.path.join(OUT, "samchunk", name)
+        if not os.path.exists(path) or open(path, "rb").read() != data:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(data)
+            os.replace(path + ".part", path)
+        out.append(dict(name=f"samchunk_{name}", path=path, kind="samchunk", indexed=False, path2=""))
     return out
 
 
@@ -1178,15 +1241,25 @@ def one(case, inst, impls, timeout):
                 runs[name]["code"] = fuse_code(runs[name]["code"])
         expect = None  # the oracle's run as the port is to match it (expect htslib#2240, minibwa map usage, above)
         rule = EXPECT.get((case["id"], iid)) or EXPECT.get((case["id"], "*"), "")
-        if rule.startswith("expect htslib#2240"):
+        if rule.startswith("expect serial SAM"):  # the oracle without threads (serial_args); htslib#2240 still applies
+            work = os.path.join(tmp, "c-serial")
+            os.makedirs(work)
+            expect = run(ORACLE, serial_args(args), m, work, timeout, shared, case["compare"].startswith("copy_"))
+            if EXPECT.get((case["id"], "*"), "").startswith("expect htslib#2240"):
+                expect["stderr"] = expect_htslib_2240(expect["stderr"])
+        elif rule.startswith("expect htslib#2240"):
             expect = dict(runs["c"], stderr=expect_htslib_2240(runs["c"]["stderr"]))
         elif rule.startswith("expect minibwa map usage"):
             expect = expect_mb_map_usage(runs["c"])
+        serial = rule.startswith("expect serial SAM")
         for k in impls:
             oracle = os.path.realpath(IMPLS[k]) == os.path.realpath(ORACLE)
-            why = compare(case, expect if expect and not oracle else runs["c"], runs[k])
+            # The oracle checked against itself is held to its own run, except under "expect serial SAM": its threaded
+            # run is what differs there (and differs from run to run), so it is compared with the run without threads
+            # and a mismatch is counted as known.
+            why = compare(case, expect if expect and (serial or not oracle) else runs["c"], runs[k])
             results[k] = dict(ok=why is None, why=why, secs=runs[k]["secs"], argv=runs[k]["argv"],
-                              ocode=runs["c"]["code"], pcode=runs[k]["code"])
+                              ocode=runs["c"]["code"], pcode=runs[k]["code"], known=serial and oracle)
         results["c"] = dict(secs=runs["c"]["secs"], code=runs["c"]["code"])
     return case["id"], iid, results
 
@@ -1354,14 +1427,15 @@ def main():
                 if res[k]["ok"]:
                     t[0] += 1
                 else:
-                    if (cid, iid) in known:
+                    is_known = (cid, iid) in known or res[k].get("known")
+                    if is_known:
                         t[2] += 1
-                    d = os.path.join(OUT, "failures", k, cid + ("-known" if (cid, iid) in known else ""))
+                    d = os.path.join(OUT, "failures", k, cid + ("-known" if is_known else ""))
                     os.makedirs(d, exist_ok=True)
                     path = os.path.join(d, re.sub(r"[^\w.#-]", "_", iid) + ".txt")
                     with open(path, "w") as f:
                         f.write("$ " + " ".join(shlex.quote(x) for x in res[k]["argv"]) + "\n" + res[k]["why"])
-                    if (cid, iid) not in known:
+                    if not is_known:
                         unexpected.append(f"{k} {cid} {iid}: {os.path.relpath(path, ROOT)}")
             times.setdefault(cid, {}).setdefault("c", []).append(res["c"]["secs"])
             progress.step(unexpected)
