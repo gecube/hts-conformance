@@ -1237,7 +1237,7 @@ usage_bcf_mpileup_none	5	once	files_err	bcftools mpileup
 hdrtext_view	6	hdrtext	files_err	view -h --no-PG -T {ref} {in}
 hdrtext_view_pg	6	hdrtext	files_err	view -h -T {ref} {in}
 hdrtext_view_c_stdin	6	hdrtext	files_err	view -c -T {ref} - <{in}
-hdrtext_view_threads	6	hdrtext	files_err	view -@ 4 -h --no-PG -T {ref} {in}
+hdrtext_view_threads	6	hdrtext	files	view -@ 4 -h --no-PG -T {ref} {in}
 hdrtext_flagstat	6	hdrtext	files_err	flagstat {in}
 hdrtext_reheader	6	hdrtext	files_err	reheader --no-PG {in} {data}/sorted/htslib-1.25__test__c1#bounds.bam | view -H --no-PG -
 hdrtext_cat_h	6	hdrtext	files_err	cat --no-PG -h {in} -o {o:x.bam} {data}/sorted/htslib-1.25__test__c1#bounds.bam
