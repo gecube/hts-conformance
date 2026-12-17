@@ -499,7 +499,8 @@ fi
 # back to position or name.
 if [[ $part == all || $part == sorttag ]]; then
 rm -rf "$data/sorttag" && mkdir -p "$data/sorttag"
-{
+() {  # a function, so its integer i and n and the arrays stay local: the manifest below reads n and f as text
+  local -a vals names t f; local v nm flag ref pos cig
   print -r -- $'@HD\tVN:1.6\tSO:unsorted\tGO:none'
   print -r -- $'@SQ\tSN:chr1\tLN:5000'
   print -r -- $'@SQ\tSN:chr2\tLN:5000'
