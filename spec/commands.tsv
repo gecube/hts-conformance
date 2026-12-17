@@ -1171,3 +1171,21 @@ hdrtext_view_threads	6	hdrtext	files_err	view -@ 4 -h --no-PG -T {ref} {in}
 hdrtext_flagstat	6	hdrtext	files_err	flagstat {in}
 hdrtext_reheader	6	hdrtext	files_err	reheader --no-PG {in} {data}/sorted/htslib-1.25__test__c1#bounds.bam | view -H --no-PG -
 hdrtext_cat_h	6	hdrtext	files_err	cat --no-PG -h {in} -o {o:x.bam} {data}/sorted/htslib-1.25__test__c1#bounds.bam
+
+# BAMs with a record whose tid or mtid is past the header's targets or below -1 (tidrange: harness/diff.py TIDRANGE,
+# with and without @HD SO:coordinate): sam_read1_bam fails the record with errno ERANGE, which view and index print
+# ("Result too large"); the others report their own read failure. (fastq also prints ERANGE: not here yet.)
+tidrange_view	1	tidrange	files_err	view --no-PG {in}
+tidrange_view_stdin	1	tidrange	files_err	view --no-PG - <{in}
+tidrange_view_threads	1	tidrange	files_err	view -@ 4 --no-PG {in}
+tidrange_view_c	1	tidrange	files_err	view -c {in}
+tidrange_flagstat	1	tidrange	files_err	flagstat {in}
+tidrange_flagstat_threads	1	tidrange	files_err	flagstat -@ 4 {in}
+tidrange_idxstats	1	tidrange	files_err	idxstats {in}
+tidrange_index	1	tidrange	files_err	index -o {o:x.bai} {in}
+tidrange_quickcheck	1	tidrange	files_err	quickcheck -v {in}
+tidrange_collate	1	tidrange	files_err	collate --no-PG -o {o:x.bam} {in} {rtmp}
+tidrange_fixmate	1	tidrange	files_err	fixmate --no-PG {in} {o:x.bam}
+tidrange_markdup	1	tidrange	files_err	markdup --no-PG {in} {o:x.bam}
+tidrange_sort	1	tidrange	files_err	sort --no-PG -T {rtmp} -o {o:x.bam} {in}
+tidrange_bmpileup	1	tidrange	files_err	bcftools mpileup --no-version -f {ref} {in}

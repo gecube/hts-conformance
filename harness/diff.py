@@ -159,6 +159,8 @@ def inputs_for(case, manifest):
         return cramhdr_inputs(manifest)
     if sel == "hdrtext":  # damaged SAM header text as CRAM 2.1, CRAM 3.1, BAM and SAM (hdrtext_inputs)
         return hdrtext_inputs(manifest)
+    if sel == "tidrange":  # BAMs with a record whose tid or mtid is past the targets or below -1 (tidrange_inputs)
+        return tidrange_inputs(manifest)
     if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
         return cut_inputs(sel, manifest)
     if sel == "fasta":
@@ -431,6 +433,46 @@ def hdrtext_inputs(manifest):
                     f.write(data)
                 os.replace(path + ".part", path)
             out.append(dict(name=f"hdrtext_{v}.{ext}", path=path, kind="hdrtext", indexed=False, path2=ref))
+    return out
+
+
+# BAMs whose second record has a tid or mtid past the header's targets (1, 9) or below -1 (-2): sam_read1_bam fails
+# it with errno ERANGE. Each with the corpus c1#bounds header (@HD SO:coordinate) and with a header of its one @SQ
+# only (no sort order: fixmate and fastq read on to the record). Built from the corpus BAM's decompressed bytes, which
+# do not depend on where the corpus lives.
+TIDRANGE = [("tid1", 4, 1), ("tid9", 4, 9), ("tidm2", 4, -2), ("mtid1", 24, 1), ("mtidm2", 24, -2)]
+
+
+def tidrange_inputs(manifest):
+    import zlib
+    by_name = {m["name"]: m for m in manifest}
+    with open(by_name["htslib-1.25__test__c1#bounds"]["path"], "rb") as f:
+        z, raw = f.read(), b""
+    while z:
+        dz = zlib.decompressobj(31)
+        raw += dz.decompress(z)
+        z = dz.unused_data
+    lt = int.from_bytes(raw[4:8], "little")
+    o = 8 + lt + 4
+    for _ in range(int.from_bytes(raw[8 + lt:12 + lt], "little")):
+        o += 4 + int.from_bytes(raw[o:o + 4], "little") + 4
+    refs, recs = raw[8 + lt:o], raw[o:]
+    second = 4 + int.from_bytes(recs[:4], "little")
+    sq = b"@SQ\tSN:c1\tLN:10\n"
+    out = []
+    for name, field, val in TIDRANGE:
+        r = bytearray(recs)
+        r[second + field:second + field + 4] = val.to_bytes(4, "little", signed=True)
+        for hname, text in (("", raw[8:8 + lt]), ("_nohd", sq)):
+            data = _bgzf(b"BAM\1" + len(text).to_bytes(4, "little") + text + refs + bytes(r))
+            path = os.path.join(OUT, "tidrange", f"{name}{hname}.bam")
+            if not os.path.exists(path) or open(path, "rb").read() != data:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path + ".part", "wb") as f:
+                    f.write(data)
+                os.replace(path + ".part", path)
+            out.append(dict(name=f"tidrange_{name}{hname}", path=path, kind="tidrange", indexed=False,
+                            path2=by_name["cram_c1#bounds.v31"]["path2"]))
     return out
 
 
