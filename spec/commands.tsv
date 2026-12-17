@@ -878,7 +878,8 @@ cramout_import	6	fqpair	files_bytes	import -1 {in} -2 {in2} -O cram,version=3.1 
 cramout_import_genacgt	6	fqpair	files	import -@ 4 -1 {in} -2 {in2} -O cram,version=3.1 -o {o:x.cram}
 cramout_import_v30	6	fqpair	files_bytes	import --no-PG -1 {in} -2 {in2} -O cram,version=3.0,seqs_per_slice=100 -o {o:x.cram}
 cramout_import_e_ref	6	fqpair	files_err	import --no-PG -1 {in} -2 {in2} --output-fmt-option reference={o:missing.fa} -O cram -o {o:x.cram}
-cramout_embed2_missing_ctg	6	once	files_bytes	view -@ 1 -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
+# No -@ here: samtools 1.25 with threads switches to embed_ref=2 at a container that depends on timing (-@ 1 gave other bytes on Linux in CI run 50114657403); unthreaded it is deterministic. The _threads case compares the decoded output.
+cramout_embed2_missing_ctg	6	once	files_bytes	view -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
 cramout_embed2_missing_ctg_err	6	once	files_err	view --no-PG -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
 # -@ 1, not more: with a reference that lacks a contig, samtools 1.25 at -@ 4 fails about 3 runs in 4 ("[E::cram_put_bam_seq] Reference id 4 is outside the header range", exit 1) and exits 0 otherwise; -@ 1 and -@ 2 gave exit 0 in 10 of 10.
 cramout_embed2_missing_ctg_threads	6	once	files	view -@ 1 -O cram,version=3.1 -T {data}/embed2/part.fa --output-fmt-option embed_ref=1 -o {o:x.cram} {data}/embed2/synth_M5.bam
