@@ -228,6 +228,39 @@ sort_wi_sam	2	synth	files_err	sort --write-index -o {o:x.sam} {in}
 sort_wi_samgz	2	synth	files_err	sort --write-index -O sam,level=1 -o {o:x.sam.gz} {in}
 sort_wi_samgz_threads	2	synth	files_err	sort -@ 2 --write-index -O sam,level=1 -o {o:x.sam.gz} {in}
 sort_wi_name	2	synth	files_err	sort -n --write-index -o {o:x.bam} {in}
+sort_tag_int	2	synth	out_bam	sort -t XS --no-PG -o {out} {in}
+sort_tag_float_name	2	synth	out_bam	sort -t XF -n --no-PG -o {out} {in}
+sort_tag_str_ascii	2	synth	out_bam	sort -N -t ZZ --no-PG -o {out} {in}
+sort_tag_char	2	synth	files_bytes	sort -t ZA --no-PG -o {o:s.bam} {in}
+sort_tag_hex_sam	2	samsynth	stdout	sort -t ZH -O sam --no-PG {in}
+sort_tag_array	2	synth	files_err	sort -t ZB -o {o:s.bam} {in}
+sort_tag_missing	2	synth	files_err	sort -t QQ -n --no-PG -o {o:s.bam} {in}
+sort_tag_one_letter	2	synth	files_err	sort -t X --no-PG -o {o:s.sam} {in}
+sort_tag_three_letters	2	synth	files_err	sort -t XIQ -N --no-PG -o {o:s.sam} {in}
+sort_tag_stdout	2	synth	stdout	sort -t AS -u --no-PG {in}
+sort_tag_tmpfiles	2	synth	files_err	sort -t XS -m 1M -T {rtmp} -o {o:x.bam} {in}
+sort_tag_tmpfiles_name	2	synth	files_err	sort -t MD -n -m 1M -T {rtmp} --no-PG -o {o:x.bam} {in}
+sort_tag_threads	2	synth	files_bytes	sort -t XF -@ 4 --no-PG -o {o:s.bam} {in}
+sort_tag_threads_tmpfiles	2	synth	files_bytes	sort -t XI -@ 4 -m 1M -T {rtmp} --no-PG -o {o:s.bam} {in}
+sort_tag_threads_tmpfiles_natural	2	synth	files_err	sort -t RG -N -@ 3 -m 1M -T {rtmp} --no-PG -o {o:x.bam} {in}
+sort_tag_tmpfiles_sam	2	synth	files_err	sort -t XS -@ 2 -m 1M -T {rtmp} --no-PG -o {o:x.sam.gz} {in}
+sort_tag_write_index	2	synth	files_err	sort -t NM --write-index -o {o:x.bam} {in}
+sort_tag_mixed	2	once	files_err	sort -t XT --no-PG -O sam {data}/sorttag/mixed.sam
+sort_tag_mixed_name	2	once	files_err	sort -t XT -n --no-PG -O sam {data}/sorttag/mixed.sam
+sort_tag_mixed_ascii_threads	2	once	files_err	sort -N -@ 3 -t XT --no-PG -o {o:x.sam} {data}/sorttag/mixed.sam
+sort_tag_mixed_bam	2	once	files_bytes	sort -t XT -o {o:x.bam} {data}/sorttag/mixed.sam
+sort_tag_mixed_missing	2	once	files_err	sort -t QQ --no-PG -O sam {data}/sorttag/mixed.sam
+sort_tag_over_template	2	once	files_err	sort --template-coordinate -t XT --no-PG -O sam {data}/sorttag/mixed.sam
+sort_tag_over_minimiser	2	once	files_err	sort -M -K 5 -R -H -t XT --no-PG -O sam {data}/sorttag/mixed.sam
+sort_tag_n_after	2	once	files_err	sort -t XT -w 50 -n --no-PG -O sam {data}/sorttag/mixed.sam
+sort_K_bad	2	once	files_err	sort -K x {data}/sorttag/mixed.sam
+sort_w_bad	2	once	files_err	sort -w 1.5 {data}/sorttag/mixed.sam
+sort_m_too_small	2	once	files_err	sort -m 100 {data}/sorttag/mixed.sam
+sort_m_too_small_k	2	once	files_err	sort -m 1000K {data}/sorttag/mixed.sam
+sort_m_too_small_m	2	once	files_err	sort -m 9500 {data}/sorttag/mixed.sam
+sort_input_fmt	2	once	files_err	sort --input-fmt sam {data}/sorttag/mixed.sam
+sort_input_fmt_option_bad	2	once	files_err	sort --input-fmt-option foo=1 {data}/sorttag/mixed.sam
+sort_input_fmt_option_ref	2	once	files_err	sort --input-fmt-option reference={data}/sorttag/none.fa -t XT --no-PG -O sam {data}/sorttag/mixed.sam
 view_wi_bai	1	indexed	files_err	view -b --write-index -o {o:x.bam}##idx##{o:x.bam.bai} {in}
 view_wi_bai_threads	1	synth	files_err	view -b -@ 2 --write-index -o {o:x.bam}##idx##{o:x.bam.bai} {in}
 view_wi_ext	1	synth	files_err	view --write-index -o {o:x.bam}##idx##{o:x.bam.bai} {in}

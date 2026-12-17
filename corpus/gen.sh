@@ -19,6 +19,7 @@
 # `corpus/gen.sh cov` only cov/ (file lists for samtools coverage -b; needs mp/).
 # `corpus/gen.sh g2v` only g2v/ (bcftools convert --gvcf2vcf inputs; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh embed2` only embed2/ (CRAM output with embed_ref=2; needs mp/), and leaves the manifest as it is.
+# `corpus/gen.sh sorttag` only sorttag/ (sort -t inputs), and leaves the manifest as it is.
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
 setopt pipefail null_glob
@@ -491,6 +492,35 @@ printf '%s\n\n%s  \n' "$data/mp/synth_M.bam" "$data/mp/synth_F.bam" > "$data/cov
 printf '%s\n%s\n' "$data/mp/synth_M.bam" "$data/mp/no_such.bam" > "$data/cov/broken.txt"
 printf '\n  \n\n' > "$data/cov/empty.txt"
 fi
+
+# sorttag/ (`corpus/gen.sh sorttag`, not in the manifest: the cases name it): mixed.sam, a SAM whose XT tag has every
+# type sort -t compares (integers of each width, f with nan/inf, Z, H, A, B), int against float and Z against H with
+# equal values, the tag missing, unmapped reads and names that sort apart naturally and in ASCII; ties on the tag fall
+# back to position or name.
+if [[ $part == all || $part == sorttag ]]; then
+rm -rf "$data/sorttag" && mkdir -p "$data/sorttag"
+{
+  print -r -- $'@HD\tVN:1.6\tSO:unsorted\tGO:none'
+  print -r -- $'@SQ\tSN:chr1\tLN:5000'
+  print -r -- $'@SQ\tSN:chr2\tLN:5000'
+  vals=(XT:i:5 XT:i:-3 XT:i:200 XT:i:-200 XT:i:40000 XT:i:-40000 XT:i:3000000000 XT:f:5 XT:f:-3.5 XT:f:nan XT:f:inf
+        XT:f:-inf XT:Z:abc XT:Z:ab XT:Z: XT:H:0A1B XT:Z:0A1B XT:A:x XT:A:B XT:B:c,1,2 XT:B:f,1.5 - XT:i:5 XT:Z:abc
+        XT:f:5.0 XT:A:x XT:i:0 XT:f:0 XT:Z:abd XT:H:FF - XT:i:-3)
+  names=(r10 r9 r09 r1 r2 r100 a7b a12b r3 r3 r3 x)
+  integer i=0 n=${#vals}
+  for v in $vals $vals; do
+    (( ++i ))
+    nm=${names[$(( (i * 7) % ${#names} + 1 ))]}
+    flag=$(( (i % 3 == 0) ? 16 : 0 )); [[ $(( i % 5 )) == 0 ]] && flag=$(( flag | 64 | 1 ))
+    if (( i % 11 == 0 )); then ref='*'; pos=0; flag=$(( flag | 4 )); cig='*'
+    else ref=chr$(( i % 2 + 1 )); pos=$(( (i * 37) % 300 + 1 )); cig=8M; fi
+    t=(); [[ $v != - ]] && t=($v)
+    f=($nm $flag $ref $pos 30 $cig '*' 0 0 ACGTACGT IIIIIIII $t)
+    print -r -- ${(pj:\t:)f}
+  done
+} > "$data/sorttag/mixed.sam"
+fi
+[[ $part == sorttag ]] && exit 0
 
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
