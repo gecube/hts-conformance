@@ -135,3 +135,8 @@ hdrtext_sort	*	expect htslib#2240 (row 23)
 hdrtext_sort_n	*	expect htslib#2240 (row 23)
 hdrtext_sort_N_stdout	*	expect htslib#2240 (row 23)
 hdrtext_sort_threads_stdout	*	expect htslib#2240 (row 23)
+#
+# mb_map_usage, mb_map_help (row 25): an expected output: the oracle's usage of minibwa map with the port's speed and
+# memory options appended (harness/diff.py expect_mb_map_usage).
+mb_map_usage	*	expect minibwa map usage (row 25)
+mb_map_help	*	expect minibwa map usage (row 25)

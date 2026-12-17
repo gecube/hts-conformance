@@ -948,8 +948,14 @@ mb_map_stdin	7	mbil	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} - <{
 mb_map_Hstr	7	mbse	stdout	minibwa map -Y -H '@CO\tone line' {ref} {in}
 mb_map_bad	7	mbbad	stdout	minibwa map {ref} {in}
 mb_map_noindex	7	once	exit	minibwa map {data}/mb/missing {data}/mb/se.fq
-mb_usage	7	once	exit	minibwa
-mb_map_usage	7	once	exit	minibwa map
+#   Usage texts, stdout, stderr and exit status compared: `minibwa map`'s carries the port's own speed and memory
+#   options after r429's lines (spec/known.tsv "expect minibwa map usage", KNOWN_DISCREPANCIES.md row 25); -h is not an
+#   option of r429's map.
+mb_usage	7	once	stdout	minibwa
+mb_help	7	once	stdout	minibwa --help
+mb_map_usage	7	once	files_err	minibwa map
+mb_map_help	7	once	stdout	minibwa map --help
+mb_map_h	7	once	files_err	minibwa map -h
 # Output compression level from the global output options (--output-fmt-option level=N, -O FMT,level=N, the profiles
 # fast/normal/small/archive): applied after the file is opened, so it overrides each command's own level flags (-l, -1,
 # -u) wherever they stand; the last option wins; level=10 and above compress as 9; level=-1 is the default. SAM output

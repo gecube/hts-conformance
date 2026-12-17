@@ -238,10 +238,12 @@ as the oracle's index of the port's file (`dir_diff`). 536 comparisons; the orac
 
 GenACGT indexes a reference once with `minibwa index REF REF` (`-l`, bwtgen's builder in blocks, below 64 GB) and aligns
 with `minibwa map -t N -Y [-K 50m] -R RG [-H kit card] REF R1 R2`, or pairs from one stream on stdin. The oracle is
-minibwa at r429 (master 18bd00a, no tag yet), built as GenACGT builds it (`make omp=0`, bwtgen and mimalloc in). 14
+minibwa at r429 (master 18bd00a, no tag yet), built as GenACGT builds it (`make omp=0`, bwtgen and mimalloc in). 17
 cases: `index` with the default builder, with `-l`, and with `-l -b 200k` (several blocks); `map` with no options and
 with GenACGT's (`-t 4`, `-Y`, `-R`, `-H` file and string, `-K 50m` and `-K 2m`), paired files, single-end and long
-reads, interleaved stdin, malformed read files, usage. Version output is left out, as samtools' is: a port names
+reads, interleaved stdin, malformed read files; the usage texts (`minibwa`, `--help`, `map` without operands,
+`map --help`, `map -h`), stdout, stderr and exit status compared, `map`'s with the port's speed and memory options
+after r429's lines (KNOWN_DISCREPANCIES.md row 25). Version output is left out, as samtools' is: a port names
 itself there (GenACGT reads `minibwa version`), and keeps r429's VN in the SAM @PG line. Inputs (`corpus/gen.sh slice7`, mb/): `synth_mb.py`'s
 2.4 Mb genome (Alu- and L1-like families at 2-20% divergence, an alpha-satellite-like array, STRs, AT- and GC-rich
 stretches, a segmental duplication, an X-transposed block on Y, N gaps, IUPAC codes, soft-masked repeats, contigs
@@ -249,14 +251,14 @@ shorter than a read), read from a diploid male sample with SNVs, indels and 48 S
 tandem duplications, translocations): 150, 100 and 250 bp pairs with binned qualities, adapter read-through, N bases,
 duplicates and unmappable contamination, trimmed pairs, FASTA pairs, single-end, interleaved (same names and /1 /2),
 accurate long reads; minibwa's own chrM test data; references an indexer can trip on (one base, all N, IUPAC only,
-lowercase, an empty contig, duplicate names, CRLF, no header, empty, 3,000 contigs). 75 comparisons; the oracle against
-itself 75/75. The index is the BWT and sampled suffix array of the sequence, so the default builder, `-l` and `-l -b`
+lowercase, an empty contig, duplicate names, CRLF, no header, empty, 3,000 contigs). 78 comparisons; the oracle against
+itself 78/78. The index is the BWT and sampled suffix array of the sequence, so the default builder, `-l` and `-l -b`
 write the same bytes; and minibwa built for x86-64 (SSE4.2, run under Rosetta 2) writes the same index and the same SAM
 as arm64 (NEON) on these inputs.
 
 | Port | Slice 7 | Not matching |
 |---|---|---|
-| rs | 75/75 | — |
+| rs | 78/78 | — |
 | go | not ported | — |
 
 rs: `src/minibwa/`, a third binary, its modules one for one with minibwa's C files (NOTES.md in samtools-rs). ksw2 is

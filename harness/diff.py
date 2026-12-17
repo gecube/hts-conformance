@@ -80,7 +80,7 @@ def load_known():
 
 
 # spec/known.tsv rows whose reason starts "expect": the port must match the oracle's output as that rule rewrites it
-# (expect_htslib_2240); input "*" stands for every input of the case. A match is a pass, a mismatch a failure.
+# (expect_htslib_2240, expect_mb_map_usage); input "*" stands for every input of the case. A match is a pass, a mismatch a failure.
 EXPECT = {}
 
 
@@ -509,6 +509,39 @@ def expect_htslib_2240(err):
                     l += ": Invalid argument"
         out.append(l)
     return "\n".join(out).encode("latin-1")
+
+
+# minibwa map's usage (KNOWN_DISCREPANCIES.md row 25): a port lists its own options after r429's last line, the
+# speed and memory settings that leave the SAM as r429's. For the cases spec/known.tsv marks "expect minibwa map
+# usage", these lines are appended to the oracle's usage text (stderr without operands, stdout with --help) before it
+# is compared, so r429's lines are still held byte for byte. The defaults are the port's own (--mem=2).
+MB_MAP_USAGE_LAST = b"    --help           print this help message\n"
+MB_MAP_USAGE_PORT = (
+    b"  Speed and memory (this port only; the SAM is the same at every setting):\n"
+    b"    --mem=INT        set all below, 0 (least memory) to 3; overrides --profile [2]\n"
+    b"    --profile=STR    settings for a class of Mac: small, medium, large, max or auto []\n"
+    b"    --kcache=INT     cache the SA intervals of INT-mers (4^INT*32 bytes), 0 to 12 [11]\n"
+    b"    --read-ahead=NUM bytes per read file decompressed ahead on threads; 0: as r429 [8MiB]\n"
+    b"    --fmt-chunk=INT  fragments per SAM chunk formatted while mapping; 0: as r429 [1024]\n"
+    b"    --inflight=INT   batches in memory at once, 1 to 3 [3]\n"
+    b"    --out-buf=NUM    bytes of SAM gathered before each write [1MiB]\n"
+    b"    (spelled out in full; each of the last five overrides --mem and --profile)\n"
+)
+
+
+def expect_mb_map_usage(run):
+    """The oracle's run with the port's lines after r429's usage, on whichever stream ends with it (stdout is a file:
+    the expected one is written beside the run's directory, outside what `files` compares)."""
+    out = dict(run)
+    if run["stderr"].endswith(MB_MAP_USAGE_LAST):
+        out["stderr"] = run["stderr"] + MB_MAP_USAGE_PORT
+    with open(run["stdout"], "rb") as f:
+        text = f.read()
+    if text.endswith(MB_MAP_USAGE_LAST):
+        out["stdout"] = os.path.join(os.path.dirname(run["work"]), "expect-stdout")
+        with open(out["stdout"], "wb") as f:
+            f.write(text + MB_MAP_USAGE_PORT)
+    return out
 
 
 _regions = {}
@@ -1143,10 +1176,12 @@ def one(case, inst, impls, timeout):
             runs[name] = run(binary, a, m, work, timeout, shared, case["compare"].startswith("copy_"))
             if fused and oracle:
                 runs[name]["code"] = fuse_code(runs[name]["code"])
-        expect = None  # the oracle's run as the port is to match it (expect htslib#2240, above)
-        if EXPECT.get((case["id"], "*"), "").startswith("expect htslib#2240") or \
-                EXPECT.get((case["id"], iid), "").startswith("expect htslib#2240"):
+        expect = None  # the oracle's run as the port is to match it (expect htslib#2240, minibwa map usage, above)
+        rule = EXPECT.get((case["id"], iid)) or EXPECT.get((case["id"], "*"), "")
+        if rule.startswith("expect htslib#2240"):
             expect = dict(runs["c"], stderr=expect_htslib_2240(runs["c"]["stderr"]))
+        elif rule.startswith("expect minibwa map usage"):
+            expect = expect_mb_map_usage(runs["c"])
         for k in impls:
             oracle = os.path.realpath(IMPLS[k]) == os.path.realpath(ORACLE)
             why = compare(case, expect if expect and not oracle else runs["c"], runs[k])
