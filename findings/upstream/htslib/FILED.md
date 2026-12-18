@@ -7,3 +7,4 @@
 - htslib/baq-nan-arm64/: a comment on https://github.com/samtools/htslib/pull/2222 (14 Dec 2026): https://github.com/samtools/htslib/pull/2222#issuecomment-7683497155
 - htslib/sam-mt-parse-error-lost.md: https://github.com/samtools/htslib/issues/2241 (17 Dec 2026)
 - htslib/sam-mt-stdout-flush-race.md: https://github.com/samtools/htslib/issues/2243 (17 Dec 2026)
+- htslib/cram-mt-embed2-nref-race.md: https://github.com/samtools/htslib/issues/2244 (18 Dec 2026)
