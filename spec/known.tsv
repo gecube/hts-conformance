@@ -160,6 +160,21 @@ hdrtext_view_threads	hdrtext/hdrtext_noat.sam	expect serial SAM (row 27)
 hdrtext_sort_threads_stdout	hdrtext/hdrtext_empty.sam	expect serial SAM (row 27)
 hdrtext_sort_threads_stdout	hdrtext/hdrtext_noat.sam	expect serial SAM (row 27)
 #
+# row 29: with -@ samtools 1.25 reads CRAM containers ahead of its decoding threads and then loses how the reading
+# ended: a CRAM cut at a container boundary gives no "EOF marker is absent" (htslib#2251), one cut inside a container
+# header ends as a clean EOF with exit 0 (htslib#2238), and one cut inside a compression header or a slice loses the
+# slices read ahead before the cut (htslib#2252). The ports read CRAM as without threads: the harness runs the oracle
+# again without its thread options (harness/diff.py serial_args) and the port must match that.
+cram_eof_view_threads	*	expect serial CRAM (row 29)
+cram_eof_view_threads_h	*	expect serial CRAM (row 29)
+cram_eof_flagstat_threads	*	expect serial CRAM (row 29)
+cram_cut_view_threads	*	expect serial CRAM (row 29)
+cram_cut_view_c_threads1	*	expect serial CRAM (row 29)
+cram_cut_view_pipe_threads	*	expect serial CRAM (row 29)
+cram_cut_flagstat_threads	*	expect serial CRAM (row 29)
+cram_cut_sort_threads	*	expect serial CRAM (row 29)
+cram_cut_collate_fastq_threads	*	expect serial CRAM (row 29)
+#
 # cramout_embed2_missing_ctg_threads (row 28): samtools 1.25's threaded CRAM writer, switching to embed_ref=2 because the
 # reference lacks chrX, fails in some runs ("[E::cram_put_bam_seq] Reference id 4 is outside the header range", exit 1).
 cramout_embed2_missing_ctg_threads	once	row 28 (threaded embed_ref=2 switch)

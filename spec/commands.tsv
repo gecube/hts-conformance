@@ -778,7 +778,7 @@ smp_err_out	5	once	files_err	mpileup -o {data}/smp/missing/out.txt {data}/smp/ed
 #   inputs:  cram (each CRAM with the reference it was written against, {ref}), cramself (CRAMs that decode without a
 #            reference: no_ref, embed_ref, multi-ref), cramidx (indexed, with reference), crammp (slice 5 BAMs as CRAM),
 #            crampe, crammd (slice 3's pe and md BAMs as CRAM without a reference), cramnoeof (cut at a container
-#            boundary, with their reference and a .crai each)
+#            boundary, with their reference and a .crai each), cramcut (cut inside a container, with the reference)
 #   compare: copy_crai  {in} is a private copy; the {in}.crai it writes must be byte-identical
 cram_view_h	6	cram	stdout	view -h --no-PG -T {ref} {in}
 cram_view	6	cram	stdout	view -T {ref} {in}
@@ -832,9 +832,10 @@ cram_smp_e_extra	6	once	stdout	mpileup --output-extra FLAG,POS,RG,XA,XF,XZ,MD,NM
 cram_smp_e_two	6	once	files_err	mpileup -f {data}/smp/ref.fa {data}/smp/edge.cram {data}/smp/edge2.bam
 # CRAM cut exactly at a container boundary (cramnoeof, corpus/gen.sh, with its reference and a .crai of its own),
 # stderr compared: hts_close warns "EOF marker is absent" when the reading stopped at the end of the file without the EOF
-# container (cram_eof() == 2): from a pipe too, and after a region query that read to the end. With -@ only when not
-# even the first container could be read (the header-only cut): after that, htslib 1.25's decoding threads overwrite
-# that state with 1 (htslib#2238), and the ports keep it so.
+# container (cram_eof() == 2): from a pipe too, and after a region query that read to the end. samtools 1.25 with -@
+# warns only when not even the first container could be read (the header-only cut): after that, htslib's decoding
+# threads overwrite that state with 1 (htslib#2251). The ports warn as without threads: spec/known.tsv marks the
+# threaded cases "expect serial CRAM" (KNOWN_DISCREPANCIES.md row 29).
 cram_eof_view	6	cramnoeof	files_err	view -h --no-PG -T {ref} {in}
 cram_eof_view_c	6	cramnoeof	files_err	view -c -T {ref} {in}
 cram_eof_view_threads	6	cramnoeof	files_err	view -c -@ 2 -T {ref} {in}
@@ -847,6 +848,19 @@ cram_eof_index	6	cramnoeof	files_err	index -o {o:x.crai} {in}
 cram_eof_idxstats	6	cramnoeof	files_err	idxstats {in}
 cram_eof_collate_fastq	6	cramnoeof	files_err	collate -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
 cram_eof_mpileup	6	cramnoeof	files_err	bcftools mpileup --no-version -f {ref} -a FORMAT/AD,FORMAT/DP -Ov {in}
+# CRAM cut inside a container (cramcut, harness/diff.py cramcut_inputs, with its reference): inside a container header,
+# a compression header, a slice deep in the file, and a slice of the first read-ahead. Without threads samtools gives
+# every record before the cut, then its read error. With -@ samtools 1.25 ends the header cut as a clean EOF, exit 0
+# (htslib#2238), and loses the slices read ahead before the other cuts (htslib#2252), how many depending on the
+# threads. The ports read it as without threads: spec/known.tsv marks the threaded cases "expect serial CRAM" (row 29).
+cram_cut_view	6	cramcut	files_err	view -h --no-PG -T {ref} {in}
+cram_cut_view_threads	6	cramcut	files_err	view -@ 4 -h --no-PG -T {ref} {in}
+cram_cut_view_c_threads1	6	cramcut	files_err	view -@ 1 -c -T {ref} {in}
+cram_cut_view_pipe_threads	6	cramcut	files_err	view -@ 2 -c -T {ref} - <|{in}
+cram_cut_flagstat	6	cramcut	files_err	flagstat {in}
+cram_cut_flagstat_threads	6	cramcut	files_err	flagstat -@ 4 {in}
+cram_cut_sort_threads	6	cramcut	files_err	sort -@ 4 --no-PG --reference {ref} -o {o:x.bam} {in}
+cram_cut_collate_fastq_threads	6	cramcut	files_err	collate -@ 4 -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
 # CRAM output (GenACGT's PipelineCRAM: `view -@ T -O cram,version=3.1 -T REF --output-fmt-option embed_ref=1 -o OUT
 #   BAM`, or the same from `reheader` on stdin, then `index -@ T OUT` and `quickcheck -v`; `import -@ T -1 R1 -2 R2 -O
 #   cram,version=3.1 -o OUT` for unmapped reads). On mp (slice 5's BAMs with their reference; mpileup.1-4's @SQ M5 do

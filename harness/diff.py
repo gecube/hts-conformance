@@ -158,6 +158,8 @@ def inputs_for(case, manifest):
         return [m for m in manifest if m["kind"] in ("sam", "samgz") and m["name"].endswith("synth_small")]
     if sel == "cramhdr":  # CRAMs whose file definition or header container is damaged (cramhdr_inputs)
         return cramhdr_inputs(manifest)
+    if sel == "cramcut":  # CRAMs cut inside a container: its header, compression header, a slice (cramcut_inputs)
+        return cramcut_inputs(manifest)
     if sel == "hdrtext":  # damaged SAM header text as CRAM 2.1, CRAM 3.1, BAM and SAM (hdrtext_inputs)
         return hdrtext_inputs(manifest)
     if sel == "tidrange":  # BAMs with a record whose tid or mtid is past the targets or below -1 (tidrange_inputs)
@@ -211,6 +213,70 @@ def cut_inputs(sel, manifest):
                 f.write(data[:end])
             os.replace(path + ".part", path)
         out.append(dict(name=f"{how}_{name}", path=path, kind=sel, indexed=False, path2=""))
+    return out
+
+
+# CRAMs cut inside a container (KNOWN_DISCREPANCIES.md row 29), derived from ce#1000.ms (1,000 records, 7 a slice, 5
+# slices a container, 29 containers; read with its reference). Without threads htslib returns every record before the
+# cut, then an error. With -@ it reads containers ahead of its decoding threads: a cut inside a container header then
+# ends as a clean end of file, exit 0 (htslib#2238), and a cut inside a compression header or a slice loses the
+# slices already queued (htslib#2252), how many depending on the threads. The cuts: 6 bytes into the 13th container's
+# header (hdr13), 10 bytes into its compression header block (comp13), half way into its third slice (slice13), and
+# half way into the 2nd container's third slice (slice2), which the first read-ahead holds. A cut at a container
+# boundary is cramnoeof's ce#1000.ms.cut13.
+CRAMCUT = [("hdr13", 13, "hdr"), ("comp13", 13, "comp"), ("slice13", 13, "slice"), ("slice2", 2, "slice")]
+
+
+def _cont_hdr_len(d, o, major):
+    """The size of the container header at offset o, as cram_read_container reads it (CRAM 2.x/3.x)."""
+    p = o + 4  # length
+    for _ in range(4):  # ref_seq_id, ref_seq_start, ref_seq_span, num_records
+        _, p = _itf8(d, p)
+    if major >= 3:
+        p = _ltf8_skip(d, _ltf8_skip(d, p))  # record_counter, num_bases
+    else:
+        _, p = _itf8(d, p)
+        p = _ltf8_skip(d, p)
+    _, p = _itf8(d, p)  # num_blocks
+    n, p = _itf8(d, p)  # num_landmarks
+    for _ in range(n):
+        _, p = _itf8(d, p)
+    return p - o + (4 if major >= 3 else 0)  # CRC32
+
+
+def cramcut_inputs(manifest):
+    """The CRAMCUT rows; the files are written once under harness/out/cramcut and read by every implementation. The
+    containers and slices are found through the source's .crai (container offset; slice offset after the container
+    header, and size)."""
+    import gzip
+    m = {r["name"]: r for r in manifest}["cram_ce#1000.ms"]
+    with open(m["path"], "rb") as f:
+        d = f.read()
+    with gzip.open(m["path"] + ".crai", "rt") as f:
+        rows = [line.split("\t") for line in f if line.strip()]
+    conts = {}
+    for r in rows:
+        conts.setdefault(int(r[3]), []).append((int(r[4]), int(r[5])))
+    offs = sorted(conts)
+    out = []
+    for name, k, how in CRAMCUT:
+        o = offs[k - 1]
+        data = o + _cont_hdr_len(d, o, d[4])
+        if how == "hdr":
+            end = o + 6
+        elif how == "comp":
+            end = data + 10
+        else:
+            s_off, s_len = conts[o][2]
+            end = data + s_off + s_len // 2
+        made = d[:end]
+        path = os.path.join(OUT, "cramcut", f"ce#1000.ms.{name}.cram")
+        if not os.path.exists(path) or open(path, "rb").read() != made:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + ".part", "wb") as f:
+                f.write(made)
+            os.replace(path + ".part", path)
+        out.append(dict(name=f"cramcut_ce#1000.ms.{name}", path=path, kind="cramcut", indexed=False, path2=m["path2"]))
     return out
 
 
@@ -549,13 +615,17 @@ def expect_mb_map_usage(run):
     return out
 
 
-# An expected output (KNOWN_DISCREPANCIES.md row 27): with -@/--threads on SAM text, samtools 1.25 parses the text in
+# An expected output (KNOWN_DISCREPANCIES.md rows 27 and 29): with -@/--threads on SAM text, samtools 1.25 parses the text in
 # chunks of 240,000 bytes on its threads (htslib's sam_dispatcher_read and sam_parse_worker). A line that does not
 # parse loses its whole chunk (the records before it in that chunk are never returned), with no "Parse error at line"
 # warning, an errno ("error reading file" with or without ": Input/output error") that depends on which thread met the
-# error first (htslib#2241), and closing the file then fails with -5. The ports read SAM text as without threads. For
-# the cases spec/known.tsv marks "expect serial SAM", the oracle runs the command again without its thread options and
-# the port must match that run (stdout, files, stderr and exit code as the case's compare mode says).
+# error first (htslib#2241), and closing the file then fails with -5. The ports read SAM text as without threads. On
+# CRAM (row 29) samtools 1.25 with -@ reads containers ahead of its decoding threads and then loses how the reading
+# ended: a CRAM cut at a container boundary gives no "EOF marker is absent" (htslib#2251), one cut inside a container
+# header ends as a clean EOF (htslib#2238), and one cut inside a compression header or a slice loses the slices queued
+# before the cut (htslib#2252). The ports read it as without threads. For the cases spec/known.tsv marks "expect serial
+# SAM" or "expect serial CRAM", the oracle runs the command again without its thread options and the port must match
+# that run (stdout, files, stderr and exit code as the case's compare mode says).
 THREAD_OPT = re.compile(r"(?<!\S)(?:-@ ?\d+|--threads[= ]\d+)(?: |$)")
 
 
@@ -563,7 +633,7 @@ def serial_args(args):
     """The command without its thread options (-@ N, -@N, --threads N, --threads=N), in every stage."""
     out = THREAD_OPT.sub("", args).rstrip()
     if out == args:
-        raise SystemExit(f"expect serial SAM on a command without a thread option: {args}")
+        raise SystemExit(f"expect serial on a command without a thread option: {args}")
     return out
 
 
@@ -1241,7 +1311,7 @@ def one(case, inst, impls, timeout):
                 runs[name]["code"] = fuse_code(runs[name]["code"])
         expect = None  # the oracle's run as the port is to match it (expect htslib#2240, minibwa map usage, above)
         rule = EXPECT.get((case["id"], iid)) or EXPECT.get((case["id"], "*"), "")
-        if rule.startswith("expect serial SAM"):  # the oracle without threads (serial_args); htslib#2240 still applies
+        if rule.startswith("expect serial "):  # the oracle without threads (serial_args); htslib#2240 still applies
             work = os.path.join(tmp, "c-serial")
             os.makedirs(work)
             expect = run(ORACLE, serial_args(args), m, work, timeout, shared, case["compare"].startswith("copy_"))
@@ -1251,10 +1321,10 @@ def one(case, inst, impls, timeout):
             expect = dict(runs["c"], stderr=expect_htslib_2240(runs["c"]["stderr"]))
         elif rule.startswith("expect minibwa map usage"):
             expect = expect_mb_map_usage(runs["c"])
-        serial = rule.startswith("expect serial SAM")
+        serial = rule.startswith("expect serial ")
         for k in impls:
             oracle = os.path.realpath(IMPLS[k]) == os.path.realpath(ORACLE)
-            # The oracle checked against itself is held to its own run, except under "expect serial SAM": its threaded
+            # The oracle checked against itself is held to its own run, except under "expect serial": its threaded
             # run is what differs there (and differs from run to run), so it is compared with the run without threads
             # and a mismatch is counted as known.
             why = compare(case, expect if expect and (serial or not oracle) else runs["c"], runs[k])

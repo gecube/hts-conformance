@@ -296,7 +296,8 @@ that was not empty, so not after `view -H` (the same for BGZF text, a BGZF FASTA
 that do not open through the synced reader, which checks first with its own warning); `[W::hts_close] ... probably
 truncated` when the reading of a CRAM stopped at the end of the file without the EOF container, from a pipe too and
 after a region query that read to the end, but with `-@` only when not even the first container could be read
-(htslib#2238). The corpus has `noeof/` (synth/small.bam, a header-only BAM, small.bam ending in an empty block that is
+(htslib#2251; rs warns as without threads, KNOWN_DISCREPANCIES.md row 29). The corpus has `noeof/` (synth/small.bam,
+a header-only BAM, small.bam ending in an empty block that is
 not the EOF block, mp/synth_M.bam; each indexed as cut) and `cram/noeof/` (ce#1000 cut at a container boundary,
 without its EOF container in CRAM 3.0 and 2.1, and with its header only), from `corpus/gen.sh eof`. 126 cases compare
 stderr (`files_err`, which now also compares stdout and stderr when both sides fail alike, quickcheck's report), and
