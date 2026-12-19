@@ -887,6 +887,20 @@ cramout_v30	6	mp	files_bytes	view --no-PG -O cram,version=3.0 -T {ref} -o {o:x.c
 cramout_default	6	mp	files_bytes	view --no-PG -O cram -T {ref} -o {o:x.cram} {in}
 cramout_C	6	mp	files_bytes	view --no-PG -C -T {ref} -o {o:x.cram} {in}
 cramout_ext	6	mp	files_bytes	view --no-PG --reference {ref} -o {o:x.cram} {in}
+#   markdup writing CRAM (-O cram, or a .cram name), its .crai with --write-index; on the md BAMs without a reference
+#   (the reads embedded as the oracle embeds them) and, as GenACGT's pipe, on the synthetic samples with theirs.
+cramout_markdup	6	md	files_bytes	markdup --no-PG -O cram {in} {o:x.cram}
+cramout_markdup_ext	6	md	files_bytes	markdup --no-PG {in} {o:x.cram}
+cramout_markdup_index	6	md	files_bytes	markdup --no-PG --write-index -O cram,version=3.0 {in} {o:x.cram}
+cramout_markdup_idx	6	md	files_bytes	markdup --no-PG --write-index {in} {o:x.cram}##idx##{o:x.idx}
+cramout_markdup_genacgt	6	mpsynth	files_bytes	collate -O -u {in} {rtmp} | fixmate -m -u - - | sort -u --no-PG - | markdup --no-PG --reference {ref} -O cram,version=3.1 --output-fmt-option embed_ref=1 --write-index - {o:x.cram}
+#   also_*: samtools-rs's markdup writing a second output (`--rs-also-output FILE [--rs-also-output-fmt FMT]`, rs-
+#   options samtools refuses), held to what samtools writes with two runs: the command as it is, and the command with
+#   -O FMT into FILE (harness also_args); every file of both compared byte for byte.
+also_markdup_cram	6	md	files_bytes	markdup --no-PG --rs-also-output {o:y.cram} {in} {o:x.bam}
+also_markdup_cram_fmt	6	md	files_bytes	markdup --no-PG --write-index --rs-also-output {o:y.cram} --rs-also-output-fmt cram,version=3.0 {in} {o:x.bam}
+also_markdup_bam	6	md	files_bytes	markdup --no-PG -@ 2 --write-index --rs-also-output {o:y.bam}##idx##{o:y.bai} --rs-also-output-fmt bam,level=1 {in} {o:x.bam}##idx##{o:x.bai}
+also_markdup_genacgt	6	mpsynth	files_bytes	collate -O -u {in} {rtmp} | fixmate -m -u - - | sort -u --no-PG - | markdup --no-PG --reference {ref} --write-index -T {rtmp} --rs-also-output {o:y.cram} --rs-also-output-fmt cram,version=3.1,embed_ref=1 - {o:x.bam}##idx##{o:x.bam.bai}
 cramout_stdout	6	mp	files_bytes	view --no-PG -O cram -T {ref} {in}
 cramout_t	6	mp	files_bytes	view --no-PG -O cram -t {ref}.fai -o {o:x.cram} {in}
 cramout_embed0	6	mp	files_bytes	view --no-PG -O cram,embed_ref=0 -T {ref} -o {o:x.cram} {in}
