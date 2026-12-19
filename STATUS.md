@@ -257,14 +257,18 @@ shorter than a read), read from a diploid male sample with SNVs, indels and 48 S
 tandem duplications, translocations): 150, 100 and 250 bp pairs with binned qualities, adapter read-through, N bases,
 duplicates and unmappable contamination, trimmed pairs, FASTA pairs, single-end, interleaved (same names and /1 /2),
 accurate long reads; minibwa's own chrM test data; references an indexer can trip on (one base, all N, IUPAC only,
-lowercase, an empty contig, duplicate names, CRLF, no header, empty, 3,000 contigs). 78 comparisons; the oracle against
-itself 78/78. The index is the BWT and sampled suffix array of the sequence, so the default builder, `-l` and `-l -b`
+lowercase, an empty contig, duplicate names, CRLF, no header, empty, 3,000 contigs). Six `fuse_mb_*` cases hold the
+port's own BAM output (`map --rs-fixmate --rs-output-fmt bam,level=N`, rs- options r429 refuses) to the chain it stands
+for, `minibwa map | samtools fixmate -m -u - - | samtools view -O bam,level=N -`, which the oracle runs
+(`fuse_mb_args`): paired at `-t 1` and `-t 4` (the port's two ways of making the records), with `-K 50m` and `-H`,
+single-end, interleaved stdin, fixmate's uncompressed BAM on stdout, and view without fixmate; compared decoded, the
+@PG lines aside (`out_bam_nopg`). 106 comparisons; the oracle against itself 106/106. The index is the BWT and sampled suffix array of the sequence, so the default builder, `-l` and `-l -b`
 write the same bytes; and minibwa built for x86-64 (SSE4.2, run under Rosetta 2) writes the same index and the same SAM
 as arm64 (NEON) on these inputs.
 
 | Port | Slice 7 | Not matching |
 |---|---|---|
-| rs | 78/78 | — |
+| rs | 106/106 | — |
 | go | not ported | — |
 
 rs: `src/minibwa/`, a third binary, its modules one for one with minibwa's C files (NOTES.md in samtools-rs). ksw2 is

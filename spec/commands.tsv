@@ -18,6 +18,7 @@
 #            copy_fai    {in} is a private copy; {in}.fai (and .gzi) it writes must be byte-identical, stdout equal
 #            copy_bam    {in} is a private copy the command rewrites in place; decoded, it must equal
 #            out_bam_rss as out_bam, and the port's peak RSS at most 2x the oracle's + 64 MiB (memory options are kept)
+#            out_bam_nopg, stdout_bam_nopg  as out_bam and stdout_bam, the @PG lines left out of both headers (fuse_mb)
 #   args:    {in} input, {out} output path, {region} each region the harness derives ({mregion}: all but the unmapped
 #            "*", which samtools coverage 1.25 cannot take: it indexes its stats array with the iterator's tid, -2 for
 #            "*", and writes before the array), {regions2d} two disjoint regions on two contigs in header order (a
@@ -991,6 +992,16 @@ mb_map_stdin	7	mbil	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} - <{
 mb_map_Hstr	7	mbse	stdout	minibwa map -Y -H '@CO\tone line' {ref} {in}
 mb_map_bad	7	mbbad	stdout	minibwa map {ref} {in}
 mb_map_noindex	7	once	exit	minibwa map {data}/mb/missing {data}/mb/se.fq
+#   fuse_mb_*: the port's minibwa writing BAM itself (`map --rs-fixmate --rs-output-fmt bam,level=N [-o OUT]`, rs-
+#   options the C refuses), held to the chain of C tools it stands for, which the oracle runs (harness fuse_mb_args);
+#   compared decoded, the @PG lines aside: the chain adds one per program, the port has minibwa's only, with the rs-
+#   options in its CL. -t 1 and -t 4 take the two ways the port makes the records (from the SAM text, and directly).
+fuse_mb_fixmate	7	mbpe	out_bam_nopg	minibwa map -t 4 -Y -K 50m -R '@RG\tID:L1\tSM:S1\tLB:lib1\tPL:ILLUMINA' -H {data}/mb/kit.hdr {ref} {in} {mate} | fixmate -m -u - - | view -O bam,level=1 -o {out} -
+fuse_mb_fixmate_t1	7	mbpe	out_bam_nopg	minibwa map -t 1 -Y -R '@RG\tID:L1\tSM:S1' {ref} {in} {mate} | fixmate -m -u - - | view -O bam,level=1 -o {out} -
+fuse_mb_fixmate_stdout	7	mbpe	stdout_bam_nopg	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} {in} {mate} | fixmate -m -u - -
+fuse_mb_view	7	mbpe	out_bam_nopg	minibwa map -t 4 -Y {ref} {in} {mate} | view -O bam,level=6 -o {out} -
+fuse_mb_se	7	mbse	out_bam_nopg	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} {in} | fixmate -m -u - - | view -O bam,level=1 -o {out} -
+fuse_mb_stdin	7	mbil	out_bam_nopg	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} - <{in} | fixmate -m -u - - | view -O bam,level=1 -o {out} -
 #   Usage texts, stdout, stderr and exit status compared: `minibwa map`'s carries the port's own speed and memory
 #   options after r429's lines (spec/known.tsv "expect minibwa map usage", KNOWN_DISCREPANCIES.md row 25); -h is not an
 #   option of r429's map.
