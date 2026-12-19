@@ -231,8 +231,14 @@ standard output, `-t`, `embed_ref=0`, `no_ref`, slices and containers, `multi_se
 On mp (slice 5's BAMs and references; mpileup.1-4 fail on their @SQ M5, stderr compared) and fqpair. `files_bytes`
 without threads and at `-@ 1` (htslib's output is the same at 0 and 1); at `-@ 4` htslib's compression trials race
 over the metrics the containers share, its bytes change from run to run, and the CRAM is compared decoded, its .crai
-as the oracle's index of the port's file (`dir_diff`). 536 comparisons; the oracle against itself 536/536, rs
-536/536 (its bytes are the unthreaded ones at any `-@`).
+as the oracle's index of the port's file (`dir_diff`). `markdup` writing CRAM (`cramout_markdup*`: `-O cram`, a
+`.cram` name, `--write-index` with NAME.crai or an ##idx## name, CRAM 3.0; on the md BAMs without a reference, and
+GenACGT's `collate | fixmate | sort | markdup` into CRAM 3.1 with `embed_ref=1` on the synthetic samples with theirs).
+`also_*`: samtools-rs's `markdup --rs-also-output FILE [--rs-also-output-fmt FMT]` (rs- options samtools refuses)
+writing a second output in the same run, held to two oracle runs, the command as it is and the command with `-O FMT`
+into FILE (`also_args`), every file of both byte for byte: CRAM by name and with options, BAM with its own index at
+`-@ 2`, and GenACGT's last step with the BAM's index and a CRAM 3.1 archive with `embed_ref=1`. 820 comparisons; the
+oracle against itself 820/820, rs 820/820 (its bytes are the unthreaded ones at any `-@`).
 
 ## Slice 7: minibwa
 

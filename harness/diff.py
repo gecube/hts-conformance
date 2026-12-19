@@ -1284,6 +1284,28 @@ def fuse_args(args):
     return " | ".join([first] + stages[2:])
 
 
+ALSO_OPT = re.compile(r" --rs-also-output(?:-fmt)? (\S+)| --rs-also-output-optional")
+
+
+def also_args(args):
+    """An also_ case's commands for the oracle: (the command without the port's --rs-also-output options, the same
+    command writing what the port writes as its second output: `-O FMT` after the command's name, FMT from
+    --rs-also-output-fmt or the file's extension, and the second output in place of the last operand). Options and
+    the output are those of the last stage."""
+    stages = args.split(" | ")
+    last = stages[-1]
+    path = re.search(r" --rs-also-output (\S+)", last)
+    if not path:
+        raise SystemExit(f"also_ case without --rs-also-output: {args}")
+    fmt = re.search(r" --rs-also-output-fmt (\S+)", last)
+    fmt = fmt.group(1) if fmt else ("cram" if re.search(r"\.cram(?:\}|##|$)", path.group(1).lower()) else
+                                    "sam" if re.search(r"\.sam(?:\}|##|$)", path.group(1).lower()) else "bam")
+    plain = ALSO_OPT.sub("", last)
+    cmd, rest = plain.split(" ", 1)
+    second = f"{cmd} -O {fmt} {rest.rsplit(' ', 1)[0]} {path.group(1)}"
+    return " | ".join(stages[:-1] + [plain]), " | ".join(stages[:-1] + [second])
+
+
 def fuse_code(code):
     """The exit codes of the oracle's `mpileup | call [| rest]` as the fused command gives them: mpileup's when it
     failed (not by SIGPIPE, which means call stopped first), else call's; the codes of later stages kept."""
@@ -1298,6 +1320,8 @@ def one(case, inst, impls, timeout):
     iid, m, args = inst
     results = {}
     fused = case["id"].startswith("fuse_")
+    # also_ cases: the port writes a second output (--rs-also-output, this port only), the oracle two runs (also_args)
+    also = case["id"].startswith("also_")
     with tempfile.TemporaryDirectory(prefix="hp-") as tmp:
         shared = make_shared(args, m, tmp)
         runs = {}
@@ -1306,7 +1330,17 @@ def one(case, inst, impls, timeout):
             os.makedirs(work)
             oracle = os.path.realpath(binary) == os.path.realpath(ORACLE)
             a = fuse_args(args) if fused and not oracle else args
+            if also and oracle:
+                # the oracle writes the port's two outputs in two runs; the second one's files join the first's
+                a, second = also_args(args)
+                work2 = os.path.join(tmp, name + "-also")
+                os.makedirs(work2)
+                run(binary, second, m, work2, timeout, shared, case["compare"].startswith("copy_"))
             runs[name] = run(binary, a, m, work, timeout, shared, case["compare"].startswith("copy_"))
+            if also and oracle:
+                for f in os.listdir(work2):
+                    if f != "stdout" and not os.path.exists(os.path.join(work, f)):
+                        shutil.move(os.path.join(work2, f), os.path.join(work, f))
             if fused and oracle:
                 runs[name]["code"] = fuse_code(runs[name]["code"])
         expect = None  # the oracle's run as the port is to match it (expect htslib#2240, minibwa map usage, above)
