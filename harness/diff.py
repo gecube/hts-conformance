@@ -1337,8 +1337,8 @@ ALSO_OPT = re.compile(r" --rs-also-output(?:-fmt)? (\S+)| --rs-also-output-optio
 def also_args(args):
     """An also_ case's commands for the oracle: (the command without the port's --rs-also-output options, the same
     command writing what the port writes as its second output: `-O FMT` after the command's name, FMT from
-    --rs-also-output-fmt or the file's extension, and the second output in place of the last operand). Options and
-    the output are those of the last stage."""
+    --rs-also-output-fmt or the file's extension, and the second output in place of -o's value, or else of the last
+    operand). Options and the output are those of the last stage."""
     stages = args.split(" | ")
     last = stages[-1]
     path = re.search(r" --rs-also-output (\S+)", last)
@@ -1349,7 +1349,11 @@ def also_args(args):
                                     "sam" if re.search(r"\.sam(?:\}|##|$)", path.group(1).lower()) else "bam")
     plain = ALSO_OPT.sub("", last)
     cmd, rest = plain.split(" ", 1)
-    second = f"{cmd} -O {fmt} {rest.rsplit(' ', 1)[0]} {path.group(1)}"
+    if re.search(r" -o \S+", plain):  # the output as -o's value (sort), else the last operand (markdup)
+        rest = re.sub(r"(^| )-o \S+", lambda m: f"{m.group(1)}-o {path.group(1)}", rest, count=1)
+        second = f"{cmd} -O {fmt} {rest}"
+    else:
+        second = f"{cmd} -O {fmt} {rest.rsplit(' ', 1)[0]} {path.group(1)}"
     return " | ".join(stages[:-1] + [plain]), " | ".join(stages[:-1] + [second])
 
 

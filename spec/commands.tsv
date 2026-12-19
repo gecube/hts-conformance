@@ -902,6 +902,16 @@ also_markdup_cram	6	md	files_bytes	markdup --no-PG --rs-also-output {o:y.cram} {
 also_markdup_cram_fmt	6	md	files_bytes	markdup --no-PG --write-index --rs-also-output {o:y.cram} --rs-also-output-fmt cram,version=3.0 {in} {o:x.bam}
 also_markdup_bam	6	md	files_bytes	markdup --no-PG -@ 2 --write-index --rs-also-output {o:y.bam}##idx##{o:y.bai} --rs-also-output-fmt bam,level=1 {in} {o:x.bam}##idx##{o:x.bai}
 also_markdup_genacgt	6	mpsynth	files_bytes	collate -O -u {in} {rtmp} | fixmate -m -u - - | sort -u --no-PG - | markdup --no-PG --reference {ref} --write-index -T {rtmp} --rs-also-output {o:y.cram} --rs-also-output-fmt cram,version=3.1,embed_ref=1 - {o:x.bam}##idx##{o:x.bam.bai}
+#   sort writing CRAM (-O cram, a .cram name, --write-index, through temporary files with -m) and its second output
+#   (also_sort_*), on the name-grouped pairs and GenACGT's samples with their reference.
+cramout_sort	6	pe	files_bytes	sort --no-PG -O cram -o {o:x.cram} {in}
+cramout_sort_ext	6	pe	files_bytes	sort --no-PG -o {o:x.cram} {in}
+cramout_sort_index	6	pe	files_bytes	sort --no-PG --write-index -O cram,version=3.0 -o {o:x.cram} {in}
+cramout_sort_merge	6	pe	files_bytes	sort --no-PG -m 1M -T {rtmp} --write-index -o {o:x.cram}##idx##{o:x.idx} {in}
+cramout_sort_genacgt	6	mpsynth	files_bytes	collate -O -u {in} {rtmp} | fixmate -m -u - - | sort --no-PG --reference {ref} -O cram,version=3.1 --output-fmt-option embed_ref=1 --write-index -o {o:x.cram} -
+also_sort_cram	6	pe	files_bytes	sort --no-PG --rs-also-output {o:y.cram} -o {o:x.bam} {in}
+also_sort_bam_threads	6	pe	files_bytes	sort --no-PG -@ 2 -m 1M -T {rtmp} --write-index --rs-also-output {o:y.bam}##idx##{o:y.bai} --rs-also-output-fmt bam,level=1 -o {o:x.bam}##idx##{o:x.bai} {in}
+also_sort_genacgt	6	mpsynth	files_bytes	collate -O -u {in} {rtmp} | fixmate -m -u - - | sort --no-PG --reference {ref} --write-index --rs-also-output {o:y.cram} --rs-also-output-fmt cram,version=3.1,embed_ref=1 -o {o:x.bam}##idx##{o:x.bam.bai} -
 cramout_stdout	6	mp	files_bytes	view --no-PG -O cram -T {ref} {in}
 cramout_t	6	mp	files_bytes	view --no-PG -O cram -t {ref}.fai -o {o:x.cram} {in}
 cramout_embed0	6	mp	files_bytes	view --no-PG -O cram,embed_ref=0 -T {ref} -o {o:x.cram} {in}

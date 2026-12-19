@@ -237,8 +237,11 @@ GenACGT's `collate | fixmate | sort | markdup` into CRAM 3.1 with `embed_ref=1` 
 `also_*`: samtools-rs's `markdup --rs-also-output FILE [--rs-also-output-fmt FMT]` (rs- options samtools refuses)
 writing a second output in the same run, held to two oracle runs, the command as it is and the command with `-O FMT`
 into FILE (`also_args`), every file of both byte for byte: CRAM by name and with options, BAM with its own index at
-`-@ 2`, and GenACGT's last step with the BAM's index and a CRAM 3.1 archive with `embed_ref=1`. 820 comparisons; the
-oracle against itself 820/820, rs 820/820 (its bytes are the unthreaded ones at any `-@`).
+`-@ 2`, and GenACGT's last step with the BAM's index and a CRAM 3.1 archive with `embed_ref=1`. `sort` likewise
+(`cramout_sort*`: `-O cram`, a `.cram` name, `--write-index`, through temporary files with `-m 1M`, and GenACGT's pipe;
+`also_sort_*`: CRAM by name, BAM with its index at `-@ 2` through temporary files, GenACGT's last step when no
+duplicates are marked; on the name-grouped pairs and the synthetic samples). 852 comparisons; the oracle against
+itself 852/852, rs 852/852 (its bytes are the unthreaded ones at any `-@`).
 
 ## Slice 7: minibwa
 
