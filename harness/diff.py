@@ -597,6 +597,9 @@ MB_MAP_USAGE_PORT = (
     b"    --inflight=INT   batches in memory at once, 1 to 3 [3]\n"
     b"    --out-buf=NUM    bytes of SAM gathered before each write [1MiB]\n"
     b"    (spelled out in full; each of the last five overrides --mem and --profile)\n"
+    b"  Output (this port only; the C refuses these):\n"
+    b"    --rs-output-fmt=STR  sam, or bam[,level=INT]: the BAM `samtools view -O bam,level=INT` makes of the SAM [sam]\n"
+    b"    --rs-fixmate     with bam: `samtools fixmate -m` first; the BAM of `fixmate -m -u - - | view -O bam,...`\n"
 )
 
 
@@ -939,10 +942,12 @@ def files_diff(pa, pb):
     return f"first difference at byte {off}\n" + text_diff(wa, wb)
 
 
-def decoded_diff(pa, pb):
-    """None when the oracle decodes both BAMs (view -h --no-PG) to the same text, else a diff; streams, never loads."""
-    ca = subprocess.Popen([ORACLE, "view", "-h", "--no-PG", pa], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    cb = subprocess.Popen([ORACLE, "view", "-h", "--no-PG", pb], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+def decoded_diff(pa, pb, header=True):
+    """None when the oracle decodes both BAMs (view -h --no-PG; without -h: the records) to the same text, else a diff;
+    streams, never loads."""
+    h = ["-h"] if header else []
+    ca = subprocess.Popen([ORACLE, "view", *h, "--no-PG", pa], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    cb = subprocess.Popen([ORACLE, "view", *h, "--no-PG", pb], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         off = first_difference(ca.stdout, cb.stdout)
         if off is None:
@@ -962,9 +967,23 @@ def decoded_diff(pa, pb):
             c.kill()
             c.wait()
     # Decode again up to a little past the difference, for the diff.
-    take = lambda path: subprocess.run(f"{shlex.quote(ORACLE)} view -h --no-PG {shlex.quote(path)} 2>&1 | head -c {off + 3000}",
+    take = lambda path: subprocess.run(f"{shlex.quote(ORACLE)} view {' '.join(h)} --no-PG {shlex.quote(path)} 2>&1 | head -c {off + 3000}",
                                        shell=True, capture_output=True).stdout
     return f"decoded text differs at byte {off}\n" + text_diff(window(take(pa), off), window(take(pb), off))
+
+
+def decoded_diff_nopg(pa, pb):
+    """As decoded_diff, the @PG lines left out of both headers: a fuse_mb case's port writes one process's header, with
+    minibwa's @PG line only (its CL naming the rs- options), where the oracle's chain adds a line per program."""
+    def head(path):
+        r = subprocess.run([ORACLE, "view", "-H", "--no-PG", path], capture_output=True)
+        return r.returncode, b"".join(l for l in r.stdout.splitlines(True) if not l.startswith(b"@PG\t"))
+    (ra, ha), (rb, hb) = head(pa), head(pb)
+    if rb != 0 and ra == 0:
+        return "the oracle cannot read the port's BAM header\n"
+    if ha != hb:
+        return "header differs (@PG lines aside)\n" + text_diff(ha, hb)
+    return decoded_diff(pa, pb, header=False)
 
 
 def idx_diff(pa, pb):
@@ -1045,6 +1064,10 @@ def compare(case, o, p):
         return decoded_diff(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
     if mode == "stdout_bam":
         return decoded_diff(o["stdout"], p["stdout"])
+    if mode == "out_bam_nopg":  # fuse_mb cases: decoded, the @PG lines aside
+        return decoded_diff_nopg(o["out"], p["out"]) if os.path.exists(p["out"]) else "the port wrote no file\n"
+    if mode == "stdout_bam_nopg":
+        return decoded_diff_nopg(o["stdout"], p["stdout"])
     if mode == "stdout_vcf":  # VCF/BCF in any container: the same container, and the same records decoded
         return vcf_diff(o["stdout"], p["stdout"])
     if mode == "out_vcf":
@@ -1273,10 +1296,34 @@ def make_shared(args, m, tmp):
     return shared
 
 
+MB_VIEW = re.compile(r"view -O bam,level=(\d)(?: -o (\S+))? -")
+
+
+def fuse_mb_args(stages):
+    """A fuse_mb case's command for a port: `minibwa map A [| fixmate -m -u - -] [| view -O bam,level=N [-o OUT] -]` as
+    the port's one process `minibwa map --rs-fixmate --rs-output-fmt bam,level=N [-o OUT] A` (fixmate -u to stdout:
+    level 0, as samtools writes it)."""
+    first, rest, opts = stages[0][len("minibwa map "):], stages[1:], []
+    level, out = None, None
+    if rest and rest[0] == "fixmate -m -u - -":
+        opts.append("--rs-fixmate")
+        rest, level = rest[1:], "0"
+    m = MB_VIEW.fullmatch(rest[0]) if rest else None
+    if m:
+        level, out = m.group(1), m.group(2)
+        rest = rest[1:]
+    if level is None or rest:
+        raise SystemExit(f"fuse_mb case not minibwa map | fixmate -m -u - - | view -O bam,level=N -o OUT -: {' | '.join(stages)}")
+    opts += ["--rs-output-fmt", f"bam,level={level}"] + (["-o", out] if out else [])
+    return "minibwa map " + " ".join(opts) + " " + first
+
+
 def fuse_args(args):
     """A fuse_ case's command for a port: `bcftools mpileup A | bcftools call B [| rest]` as the port's one-process
-    `bcftools mpileup-call A -- B [| rest]`, with the same arguments."""
+    `bcftools mpileup-call A -- B [| rest]`, with the same arguments; fuse_mb ones as fuse_mb_args says."""
     stages = args.split(" | ")
+    if stages[0].startswith("minibwa map "):
+        return fuse_mb_args(stages)
     mp, ca = "bcftools mpileup ", "bcftools call "
     if not (stages[0].startswith(mp) and len(stages) > 1 and stages[1].startswith(ca)):
         raise SystemExit(f"fuse_ case without mpileup | call: {args}")
@@ -1284,11 +1331,14 @@ def fuse_args(args):
     return " | ".join([first] + stages[2:])
 
 
-def fuse_code(code):
+def fuse_code(code, whole=False):
     """The exit codes of the oracle's `mpileup | call [| rest]` as the fused command gives them: mpileup's when it
-    failed (not by SIGPIPE, which means call stopped first), else call's; the codes of later stages kept."""
+    failed (not by SIGPIPE, which means call stopped first), else call's; the codes of later stages kept. `whole` (a
+    fuse_mb case, every stage in one process): the first stage's code that is a failure and not SIGPIPE, else 0."""
     if not isinstance(code, tuple) or len(code) < 2:
         return code
+    if whole:
+        return next((c for c in code if c not in (0, -13)), 0)
     m, c, *rest = code
     head = m if m not in (0, -13) else c
     return (head, *rest) if rest else head
@@ -1308,7 +1358,7 @@ def one(case, inst, impls, timeout):
             a = fuse_args(args) if fused and not oracle else args
             runs[name] = run(binary, a, m, work, timeout, shared, case["compare"].startswith("copy_"))
             if fused and oracle:
-                runs[name]["code"] = fuse_code(runs[name]["code"])
+                runs[name]["code"] = fuse_code(runs[name]["code"], whole=case["id"].startswith("fuse_mb"))
         expect = None  # the oracle's run as the port is to match it (expect htslib#2240, minibwa map usage, above)
         rule = EXPECT.get((case["id"], iid)) or EXPECT.get((case["id"], "*"), "")
         if rule.startswith("expect serial "):  # the oracle without threads (serial_args); htslib#2240 still applies
