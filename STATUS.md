@@ -220,7 +220,7 @@ the slice MD5 check, the .crai byte-identical to `samtools index`, region querie
 fqzcomp and the name tokenizer crate-private, and its record decoding has noodles#529. bzip2 blocks go through the
 platform's libbz2, as the oracle's do; LZMA blocks are refused (the oracle is built without lzma). The reference is
 looked up in htslib's order (`-T`/`reference=`, the @SQ M5 in REF_CACHE and local REF_PATH directories, the @SQ UR
-file), never over the network, and REF_CACHE is never written. merge, cat and reheader refuse CRAM input. Speed on
+file), never over the network, and REF_CACHE is never written. merge and reheader refuse CRAM input. Speed on
 `mp_synth_M.v31.cram` (207k reads), port against samtools: `view -c` 16 against 18 ms, `view -u` 145 against 112 ms
 (htslib decodes rANS 32x16 with NEON), `bcftools mpileup -f` 1.28 against 1.32 s.
 
@@ -242,6 +242,27 @@ into FILE (`also_args`), every file of both byte for byte: CRAM by name and with
 `also_sort_*`: CRAM by name, BAM with its index at `-@ 2` through temporary files, GenACGT's last step when no
 duplicates are marked; on the name-grouped pairs and the synthetic samples). 852 comparisons; the oracle against
 itself 852/852, rs 852/852 (its bytes are the unthreaded ones at any `-@`).
+
+`samtools cat` of CRAM (`cramcat_*`, 41 cases; 21 December 2026): GenACGT joins a build's CRAM written in pieces side
+by side (`cat -o OUT PIECE...`). samtools' cram_cat copies each input's containers through htslib, writing container
+headers and blocks again from their fields (block CRC32s computed again, not checked; a multi-reference container's
+start and span 0; the record counters as each piece has them), drops the EOF containers and writes one at the end; the
+header is the first input's (or -h's) with the others' @RG lines, and an input whose only @RG is not the output's
+first has RG renumbered in every compression header (cram_transcode_rg, which decodes the header and encodes it again:
+RR=0 and RN=0 are not kept, so a `no_ref` piece's RR=0 is dropped). On every corpus CRAM (2.1, 3.0, 3.1, archive,
+several slices, embedded or no reference, multi-reference; crammp and crampe) twice, alone with stderr (the warnings
+about @SQ lines without M5), from stdin and a pipe, to stdout, with `-h`; cut at a container boundary (htslib's warning
+at the close) and inside one; and on `corpus/gen.sh catcram`'s pieces (`{data}/catcram`, not in the manifest): synth_M
+by contigs as CRAM 3.1 and 3.0, `-b`, `--no-PG`, `-h`, `level=9`, a `version=` the inputs' version replaces,
+`--write-index` and `-f` (no effect), pieces with other @RG lines (renumbered: one RG each, both orders, with a
+two-RG piece, reads without RG, `no_ref`); errors: versions that differ, BAM and CRAM mixed, a missing input (first or
+not), an output that cannot be opened, a malformed `version=`, same-size @RG lists in another order (also against
+`-h`), an RG that is no constant ("Cannot change RG number"). `files_bytes` for the outputs, `files_err` for stderr.
+`-r`, `-p`, `-q` (regions, parts, container counts through the .crai) are not in the contract. Slice 2 gained
+`cat_e_missing*` (a missing BAM input, with htslib's line and the errno text), `cat_ignored_opts` (the options bam_cat
+takes and ignores) and two usage cases (`--threads`, a bad `--output-fmt-option`). 1,507 comparisons in slice 6 and 816 in slice 2; the oracle against itself 2,328/2,328 on
+them and the cat cases before; rs (branch cat-cram) 2,328/2,328, slices 2 and 6 in full 32,089/32,089 and
+11,698/11,698; samtools-rs main passes 1 of the 1,507 (a BAM first input) and none of the 816.
 
 ## Slice 7: minibwa
 

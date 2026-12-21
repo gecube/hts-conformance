@@ -297,6 +297,10 @@ cut_merge_pipe	2	cut,cutsam	files_err	merge --no-PG -o {o:x.bam} - <|{in}
 cut_cat	2	cut	files_err	cat --no-PG -o {o:x.bam} {in}
 cut_cat_pipe	2	cut	files_err	cat --no-PG -o {o:x.bam} - <|{in}
 cat_stdin	2	all	files_err	cat --no-PG -o {o:x.bam} - <{in}
+# Opening errors and the options bam_cat ignores (--write-index, --output-fmt-option, -r/-p/-q/-f are CRAM's).
+cat_e_missing	2	once	files_err	cat --no-PG -o {o:x.bam} {data}/synth/small.bam {o:missing.bam}
+cat_e_missing_first	2	once	files_err	cat --no-PG -o {o:x.bam} {o:missing.bam} {data}/synth/small.bam
+cat_ignored_opts	2	all	files	cat --no-PG --write-index --output-fmt-option level=9 -r c1 -p 1/2 -q -f -o {o:x.bam} {in}
 collate_O	3	all,pe	stdout_bam	collate -O --no-PG {in}
 collate_u_O_prefix	3	all,pe	stdout_bam	collate -u -O --no-PG {in} {tmp}
 collate_o	3	all,pe	out_bam	collate --no-PG -o {out} {in}
@@ -862,6 +866,59 @@ cram_cut_flagstat	6	cramcut	files_err	flagstat {in}
 cram_cut_flagstat_threads	6	cramcut	files_err	flagstat -@ 4 {in}
 cram_cut_sort_threads	6	cramcut	files_err	sort -@ 4 --no-PG --reference {ref} -o {o:x.bam} {in}
 cram_cut_collate_fastq_threads	6	cramcut	files_err	collate -@ 4 -u -O --reference {ref} {in} {rtmp} | fastq -n -F 0x900 -c 6 -1 {o:r1.fq.gz} -2 {o:r2.fq.gz} -0 {o:u.fq.gz} -s {o:s.fq.gz} -
+# samtools cat of CRAM (GenACGT joins a build's CRAM written in pieces side by side: `cat -o OUT PIECE...`): each
+#   input's containers copied as htslib copies them (container headers and block CRCs written again, EOF containers
+#   dropped and one written at the end), the header of the first input (or -h) with the other inputs' @RG lines; an
+#   input whose only @RG is not the output's first has RG renumbered in each compression header (cram_transcode_rg,
+#   which encodes the header again: RR=0 and RN=0 are not kept). Every corpus CRAM (2.1, 3.0, 3.1, archive, several
+#   slices, embedded or no reference, multi-reference) twice, alone (stderr: htslib's warnings about @SQ without M5),
+#   from stdin and a pipe, to stdout, with -h; cut at a container boundary (htslib's warning at the close) and inside
+#   one. corpus/gen.sh catcram's pieces ({data}/catcram): 3.1 and 3.0, -b, --no-PG, -h, output options (level=9; a
+#   version= is replaced by the inputs' version, a malformed one fails the open), -f and --write-index (no effect),
+#   pieces with other @RG lines; errors: versions that differ, BAM and CRAM mixed (either first), a missing input
+#   (either first), an output that cannot be opened, same-size @RG lists in another order, an RG that is no constant
+#   in its containers ("Cannot change RG number", after the containers before it). -r, -p and -q are not ported.
+cramcat_self	6	cram,cramself	files_bytes	cat -o {o:x.cram} {in} {in}
+cramcat_self_err	6	cram,cramself	files_err	cat --no-PG -o {o:x.cram} {in}
+cramcat_mp	6	crammp,crampe	files_bytes	cat --no-PG -o {o:x.cram} {in} {in}
+cramcat_stdout	6	cram	files_bytes	cat -o - {in}
+cramcat_stdin	6	cram	files_bytes	cat --no-PG -o {o:x.cram} - <{in}
+cramcat_pipe	6	cram	files_bytes	cat --no-PG -o {o:x.cram} - <|{in}
+cramcat_h	6	cram	files_bytes	cat --no-PG -h {hdr} -o {o:x.cram} {in}
+cramcat_noeof	6	cramnoeof	files_err	cat --no-PG -o {o:x.cram} {in}
+cramcat_noeof_bytes	6	cramnoeof	files_bytes	cat --no-PG -o {o:x.cram} {in} {in}
+cramcat_cut	6	cramcut	files_err	cat --no-PG -o {o:x.cram} {in}
+cramcat_pieces	6	once	files_bytes	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram {data}/catcram/p3.v31.cram
+cramcat_pieces_err	6	once	files_err	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram {data}/catcram/p3.v31.cram
+cramcat_pieces_v30	6	once	files_bytes	cat -o {o:x.cram} {data}/catcram/p1.v30.cram {data}/catcram/p2.v30.cram {data}/catcram/p3.v30.cram
+cramcat_pieces_nopg	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram {data}/catcram/p3.v31.cram
+cramcat_pieces_stdout	6	once	files_bytes	cat -o - {data}/catcram/p3.v31.cram {data}/catcram/p1.v31.cram
+cramcat_pieces_b	6	once	files_bytes	cat -b {data}/catcram/list.txt -o {o:x.cram}
+cramcat_pieces_b_more	6	once	files_bytes	cat --no-PG -b {data}/catcram/list.txt -o {o:x.cram} {data}/catcram/p2.v31.cram
+cramcat_pieces_h	6	once	files_bytes	cat -h {data}/catcram/rgA.cram -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram
+cramcat_one	6	once	files_bytes	cat -o {o:x.cram} {data}/catcram/p2.v31.cram
+cramcat_twice	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/p3.v30.cram {data}/catcram/p3.v30.cram
+cramcat_level9	6	once	files_bytes	cat --output-fmt-option level=9 -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram
+cramcat_version_opt	6	once	files_bytes	cat --output-fmt-option version=3.0 -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram
+cramcat_ignored	6	once	files_bytes	cat --write-index -f -o {o:x.cram} {data}/catcram/p1.v31.cram
+cramcat_rg	6	once	files_bytes	cat -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram
+cramcat_rg_err	6	once	files_err	cat -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram
+cramcat_rg_back	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgB.cram {data}/catcram/rgA.cram
+cramcat_rg_three	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/rgB.cram {data}/catcram/rgA.cram
+cramcat_rg_two	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram {data}/catcram/p1.v31.cram
+cramcat_rg_none	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgnone.cram
+cramcat_rg_noref	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgAn.cram {data}/catcram/rgBn.cram
+cramcat_rg_h	6	once	files_bytes	cat --no-PG -h {data}/catcram/rgB.cram -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram
+cramcat_e_versions	6	once	files_err	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v30.cram
+cramcat_e_bam	6	once	files_err	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/mp/synth_M.bam
+cramcat_e_bam_first	6	once	files_err	cat -o {o:x.bam} {data}/mp/synth_M.bam {data}/catcram/p1.v31.cram
+cramcat_e_missing	6	once	files_err	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {o:missing.cram}
+cramcat_e_missing_first	6	once	files_err	cat -o {o:x.cram} {o:missing.cram} {data}/catcram/p1.v31.cram
+cramcat_e_out	6	once	files_err	cat -o {o:nodir/x.cram} {data}/catcram/p1.v31.cram
+cramcat_e_version_opt	6	once	files_err	cat --output-fmt-option version=4.2 -o {o:x.cram} {data}/catcram/p1.v31.cram
+cramcat_e_rg_order	6	once	files_err	cat -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgBA.cram
+cramcat_e_rg_order_h	6	once	files_err	cat -h {data}/catcram/rgBA.cram -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v31.cram
+cramcat_e_rg_mix	6	once	files_err	cat -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgmix.cram
 # CRAM output (GenACGT's PipelineCRAM: `view -@ T -O cram,version=3.1 -T REF --output-fmt-option embed_ref=1 -o OUT
 #   BAM`, or the same from `reheader` on stdin, then `index -@ T OUT` and `quickcheck -v`; `import -@ T -1 R1 -2 R2 -O
 #   cram,version=3.1 -o OUT` for unmapped reads). On mp (slice 5's BAMs with their reference; mpileup.1-4's @SQ M5 do
@@ -1201,6 +1258,8 @@ usage_cat_short	2	once	files_err	cat -Y
 usage_cat_missing	2	once	files_err	cat -o
 usage_cat_missing_long	2	once	files_err	cat --threads
 usage_cat_none	2	once	files_err	cat
+usage_cat_threads	2	once	files_err	cat --threads 2 {data}/synth/small.bam
+usage_cat_bad_fmt_option	2	once	files_err	cat --output-fmt-option bogus=1 {data}/synth/small.bam
 usage_faidx_long	2	once	files_err	faidx --bogus
 usage_faidx_short	2	once	files_err	faidx -Y
 usage_faidx_missing	2	once	files_err	faidx -o
