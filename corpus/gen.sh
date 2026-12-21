@@ -20,6 +20,7 @@
 # `corpus/gen.sh g2v` only g2v/ (bcftools convert --gvcf2vcf inputs; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh consensus` only consensus/ (bcftools consensus inputs), and leaves the manifest as it is.
 # `corpus/gen.sh embed2` only embed2/ (CRAM output with embed_ref=2; needs mp/), and leaves the manifest as it is.
+# `corpus/gen.sh catcram` only catcram/ (CRAM pieces for samtools cat; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh sorttag` only sorttag/ (sort -t inputs), and leaves the manifest as it is.
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
@@ -510,6 +511,38 @@ rm -rf "$e" && mkdir -p "$e"
 "$S" reheader --no-PG "$e/m5.hdr.sam" "$e/m5.tmp.bam" > "$e/synth_M5.bam"
 rm -f "$e/m5.tmp.bam" "$e/m5.hdr.sam"
 [[ $part == embed2 ]] && exit 0
+fi
+
+# catcram/ (`corpus/gen.sh catcram`; needs mp/): CRAM pieces for samtools cat, as a build writes its CRAM side by side
+# (view -C with the reference): mp/synth_M.bam (two @RG) by contigs, p1 chr1, p2 chr2 chrX, p3 chrY chrM, as CRAM 3.1
+# (p*.v31) and 3.0 (p*.v30); list.txt names the 3.1 pieces for -b. Pieces with other @RG lines, CRAM 3.1: rgA (chrX,
+# rgA its only @RG and every read's), rgB (chrY, likewise rgB), rgBA (chr2, both @RG in the other order), rgmix (chrM,
+# rgB the only @RG, every other read without RG: RG is no constant in its containers), rgnone (chrY, rgB the only @RG,
+# no read with RG); rgAn and rgBn are rgA and rgB written again with no_ref=1 (their compression headers hold RR=0).
+# The cases name them ({data}).
+if [[ $part == all || $part == catcram ]] && [[ -f $data/mp/synth_M.bam ]]; then
+c=$data/catcram
+rm -rf "$c" && mkdir -p "$c"
+ref=$data/mp/synth.fa bam=$data/mp/synth_M.bam
+for v in 3.1 3.0; do
+  t=v${v//./}
+  "$S" view -C --no-PG -T "$ref" --output-fmt-option version=$v -o "$c/p1.$t.cram" "$bam" chr1
+  "$S" view -C --no-PG -T "$ref" --output-fmt-option version=$v -o "$c/p2.$t.cram" "$bam" chr2 chrX
+  "$S" view -C --no-PG -T "$ref" --output-fmt-option version=$v -o "$c/p3.$t.cram" "$bam" chrY chrM
+done
+printf '%s\n' "$c/p1.v31.cram" "$c/p2.v31.cram" "$c/p3.v31.cram" > "$c/list.txt"
+piece() {  # piece NAME REGION FILTER...: synth_M.bam's REGION as SAM through FILTER, written as CRAM 3.1
+  local n=$1 r=$2; shift 2
+  "$S" view -h --no-PG "$bam" "$r" | "$@" | "$S" view -C --no-PG -T "$ref" -o "$c/$n.cram" -
+}
+piece rgA chrX sed -e $'/^@RG\tID:rgB/d' -e $'s/\tRG:Z:rgB/\tRG:Z:rgA/'
+piece rgB chrY sed -e $'/^@RG\tID:rgA/d' -e $'s/\tRG:Z:rgA/\tRG:Z:rgB/'
+piece rgBA chr2 awk '/^@RG\tID:rgA/ { a = $0; next } /^@RG\tID:rgB/ { print; print a; next } { print }'
+piece rgmix chrM awk '/^@RG\tID:rgA/ { next } /^@/ { print; next }
+  { if (++n % 2) sub(/\tRG:Z:rg[AB]/, ""); else sub(/\tRG:Z:rgA/, "\tRG:Z:rgB"); print }'
+piece rgnone chrY sed -e $'/^@RG\tID:rgA/d' -e $'s/\tRG:Z:rg[AB]//'
+for x in A B; do "$S" view --no-PG -O cram,no_ref=1 -o "$c/rg${x}n.cram" "$c/rg$x.cram"; done
+[[ $part == catcram ]] && exit 0
 fi
 
 # samtools coverage -b (slice 8): file lists, one name a line, with the absolute paths read_file_list needs (it looks
