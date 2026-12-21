@@ -658,6 +658,81 @@ g2v_err_chrom	4	once	files_err	bcftools convert --chrom {data}/g2v/edge.vcf
 g2v_err_input	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa {data}/g2v/missing.vcf
 g2v_err_out	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa -o {data}/g2v/nodir/out.vcf {data}/g2v/edge.vcf
 g2v_err_option	4	once	exit	bcftools convert --gvcf2vcf -f {data}/g2v/edge.fa --nope {data}/g2v/edge.vcf
+# bcftools consensus (GenACGT's mitochondrion: Haplogroups.findMT writes `samtools faidx REF chrM`, a sites-only
+# majority-allele VCF, bgzipped and indexed, and runs `consensus -f ref.fa [-m thin.bed] -o chrM.fa chrM.vcf.gz`).
+# Inputs in {data}/consensus (`corpus/gen.sh consensus`, corpus/synth_consensus.py): chrM with a lowercase stretch and
+# N's; GenACGT's kind of VCF (mt), with a sample's GT (mt_gt: IUPAC codes from GT, bcftools 1.25's default when the
+# VCF has samples), the overlaps and alleles consensus.c resolves (edge, edge_gt), several sequences (two), masks
+# (thin.bed, thin.tab), a FASTA of faidx regions (mt_sub), the variant types htslib keeps in a record (iupac_type, ins)
+# and the inputs it refuses. files_err: stdout, stderr, the exit status and every file written (-o, -c); the partial
+# FASTA of a run that fails is on stdout.
+cons_genacgt	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -o {o:chrM.fa} {data}/consensus/mt.vcf.gz
+cons_genacgt_mask	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.bed -o {o:chrM.fa} {data}/consensus/mt.vcf.gz
+cons_stdout	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/mt.vcf.gz
+cons_tbi	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/mt_tbi.vcf.gz
+cons_bcf	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.bed {data}/consensus/mt.bcf
+cons_fagz	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa.gz {data}/consensus/mt.vcf.gz
+cons_fa_stdin	4	once	files_err	samtools faidx {data}/consensus/mt.fa chrM:1-300 chrM:16000-16569 | bcftools consensus {data}/consensus/mt.vcf.gz
+cons_no_f	4	once	files_err	bcftools consensus {data}/consensus/mt.vcf.gz
+cons_sub	4	once	files_err	bcftools consensus -f {data}/consensus/mt_sub.fa {data}/consensus/mt.vcf.gz
+cons_sub_edge	4	once	files_err	bcftools consensus -f {data}/consensus/mt_sub.fa {data}/consensus/edge.vcf.gz
+cons_sub_edge_ov0	4	once	files_err	bcftools consensus --regions-overlap 0 -f {data}/consensus/mt_sub.fa {data}/consensus/edge.vcf.gz
+cons_sub_edge_ov2	4	once	files_err	bcftools consensus --regions-overlap variant -f {data}/consensus/mt_sub.fa {data}/consensus/edge.vcf.gz
+cons_two	4	once	files_err	bcftools consensus -f {data}/consensus/two.fa {data}/consensus/two.vcf.gz
+cons_two_chain	4	once	files_err	bcftools consensus -f {data}/consensus/two.fa -c {o:out.chain} -o {o:out.fa} {data}/consensus/two.vcf.gz
+cons_gt	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/mt_gt.vcf.gz
+cons_gt_mask	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.bed {data}/consensus/mt_gt.vcf.gz
+cons_gt_s	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -s S {data}/consensus/mt_gt.vcf.gz
+cons_gt_S	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -S {data}/consensus/samples.txt {data}/consensus/mt_gt.vcf.gz
+cons_gt_sdash	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -s - {data}/consensus/mt_gt.vcf.gz
+cons_edge	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/edge.vcf.gz
+cons_edge_I	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -I {data}/consensus/edge.vcf.gz
+cons_edge_gt	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_H1	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H 1 {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_H2	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H 2 {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_HA	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H A {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_HR	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H R {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_HLA	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H LA {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_HSR	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H SR {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_HI	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H I {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_H1pIu	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H 1pIu {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_I	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -I {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_M	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -M N {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_M_H1	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -M ? -H 1 {data}/consensus/edge_gt.vcf.gz
+cons_edge_gt_a	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -a N {data}/consensus/edge_gt.vcf.gz
+cons_a	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -a - {data}/consensus/mt.vcf.gz
+cons_mask_lc	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.bed --mask-with lc {data}/consensus/mt.vcf.gz
+cons_mask_uc	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.tab --mask-with uc {data}/consensus/mt.vcf.gz
+cons_mask_char	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.bed --mask-with - {data}/consensus/mt.vcf.gz
+cons_mask_two	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/thin.bed --mask-with lc -m {data}/consensus/thin.tab {data}/consensus/mt.vcf.gz
+cons_mark	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa --mark-del - --mark-ins lc --mark-snv uc {data}/consensus/edge.vcf.gz
+cons_mark_char	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa --mark-del x --mark-ins + --mark-snv '*' {data}/consensus/mt.vcf.gz
+cons_chain	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -c {o:out.chain} -o {o:out.fa} {data}/consensus/mt.vcf.gz
+cons_chain_edge	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -c {o:out.chain} {data}/consensus/edge.vcf.gz
+cons_prefix	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -p MT_ {data}/consensus/two.vcf.gz
+cons_i	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -i 'TYPE="snp"' {data}/consensus/mt.vcf.gz
+cons_e	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -e 'POS>16000' {data}/consensus/mt.vcf.gz
+cons_long	4	once	files_err	bcftools consensus --fasta-ref {data}/consensus/mt.fa --mask {data}/consensus/thin.bed --mask-with=lc --samples - --output {o:out.fa} --prefix p_ --chain {o:out.chain} {data}/consensus/mt_gt.vcf.gz
+cons_type_iupac	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/iupac_type.vcf.gz
+cons_type_iupac_e	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -e 'TYPE="ref"' {data}/consensus/iupac_type.vcf.gz
+cons_ins_after_snp	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/ins.vcf.gz
+cons_ins_after_block	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/ins_block.vcf.gz
+cons_v4	4	once	files_err	bcftools consensus -v 4 -f {data}/consensus/mt.fa {data}/consensus/mt.vcf.gz
+cons_err_ref	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/badref.vcf.gz
+cons_err_inv	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/inv.vcf.gz
+cons_err_noidx	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/mt_noidx.vcf.gz
+cons_err_noeof	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/mt_noeof.vcf.gz
+cons_err_plain	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/mt.vcf
+cons_err_fasta	4	once	files_err	bcftools consensus -f {data}/consensus/missing.fa {data}/consensus/mt.vcf.gz
+cons_err_vcf	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/consensus/missing.vcf.gz
+cons_err_mask	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -m {data}/consensus/missing.bed {data}/consensus/mt.vcf.gz
+cons_err_out	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -o {data}/consensus/nodir/out.fa {data}/consensus/mt.vcf.gz
+cons_err_sample	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -s nope {data}/consensus/mt_gt.vcf.gz
+cons_err_H	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -H 0 {data}/consensus/mt_gt.vcf.gz
+cons_err_maskwith	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa --mask-with lc -m {data}/consensus/thin.bed {data}/consensus/mt.vcf.gz
+cons_err_ie	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa -i 'POS>1' -e 'POS>1' {data}/consensus/mt.vcf.gz
+cons_err_option	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa --nope {data}/consensus/mt.vcf.gz
+cons_err_usage	4	once	files_err	bcftools consensus
 # Slice 5: bcftools mpileup and call with GenACGT's arguments (GenACGTKit: PipelineExport's gVCF and chip steps,
 # ClinVar, AlphaMissense, PersonSplit's Y, Haplogroups' mitochondrion). Input set mp: a BAM with its reference as
 # {ref} (mpsynth: the synthetic male and female only). {gx_rg}, {gx_samples_m}, {gx_samples_f}, {gx_ploidy} and
