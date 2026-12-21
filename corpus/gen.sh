@@ -18,6 +18,7 @@
 # `corpus/gen.sh sam` only sam/ (SAM text input: needs sorted/, synth/ and mp/).
 # `corpus/gen.sh cov` only cov/ (file lists for samtools coverage -b; needs mp/).
 # `corpus/gen.sh g2v` only g2v/ (bcftools convert --gvcf2vcf inputs; needs mp/), and leaves the manifest as it is.
+# `corpus/gen.sh consensus` only consensus/ (bcftools consensus inputs), and leaves the manifest as it is.
 # `corpus/gen.sh embed2` only embed2/ (CRAM output with embed_ref=2; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh sorttag` only sorttag/ (sort -t inputs), and leaves the manifest as it is.
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
@@ -309,6 +310,31 @@ done
 "$B" view --no-version -Oz -o "$g/edge.vcf.gz" "$g/edge.vcf" 2> /dev/null && "$B" index -f "$g/edge.vcf.gz" 2> /dev/null
 "$B" view --no-version -Ob -o "$g/edge.bcf" "$g/edge.vcf" 2> /dev/null && "$B" index -f "$g/edge.bcf"
 [[ $part == g2v ]] && exit 0
+fi
+
+# consensus/: inputs of `bcftools consensus` (slice 4): corpus/synth_consensus.py's chrM reference and VCFs as GenACGT's
+# mitochondrion step makes them (a sites-only majority-allele VCF, bgzipped and indexed; a BED of thin coverage), with
+# one sample's GT, with the overlaps consensus.c resolves, on several sequences, and the ones it refuses. Each VCF as
+# .vcf.gz with .csi; mt.vcf.gz also with a .tbi beside a copy (mt_tbi.vcf.gz), as BCF (.csi), without an index
+# (mt_noidx.vcf.gz) and without its EOF block (mt_noeof.vcf.gz); mt.fa bgzipped (mt.fa.gz) and cut into regions by
+# samtools faidx (mt_sub.fa: `>chrM:FROM-TO` headers, one starting inside a deletion of edge.vcf). The cases name them
+# through {data}: `corpus/gen.sh consensus` builds them alone.
+if [[ $part == all || $part == consensus ]]; then
+B=$root/oracle/prefix/bin/bcftools
+c=$data/consensus
+rm -rf "$c" && mkdir -p "$c"
+python3 -I "$here/synth_consensus.py" "$c"
+for v in mt mt_gt edge edge_gt badref inv iupac_type ins ins_block two; do
+  "$B" view --no-version -Oz -o "$c/$v.vcf.gz" "$c/$v.vcf" && "$B" index -f "$c/$v.vcf.gz"
+done
+clone "$c/mt.vcf.gz" "$c/mt_tbi.vcf.gz" && "$B" index -f -t "$c/mt_tbi.vcf.gz"
+clone "$c/mt.vcf.gz" "$c/mt_noidx.vcf.gz"
+head -c $(( $(size_of "$c/mt.vcf.gz") - 28 )) "$c/mt.vcf.gz" > "$c/mt_noeof.vcf.gz" && clone "$c/mt.vcf.gz.csi" "$c/mt_noeof.vcf.gz.csi"
+"$B" view --no-version -Ob -o "$c/mt.bcf" "$c/mt.vcf" && "$B" index -f "$c/mt.bcf"
+"$S" faidx "$c/mt.fa"
+"$root/oracle/prefix/bin/bgzip" -c "$c/mt.fa" > "$c/mt.fa.gz"
+"$S" faidx "$c/mt.fa" chrM:1-100 chrM:120-300 chrM:3050-3300 chrM:16400-16569 > "$c/mt_sub.fa"
+[[ $part == consensus ]] && { print "corpus: consensus/ $(du -sh $c | cut -f1)"; exit 0; }
 fi
 
 # Slice 6: CRAM input (samtools 1.25 writes CRAM 3.1 by default). cram/:

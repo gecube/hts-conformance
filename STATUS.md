@@ -125,7 +125,10 @@ without an error).
 34,371/34,371. Since 859bc05: the output type follows the file's extension as set_wmode has it (`bv_ext_*`: .bcf, .vcf,
 .vcf.gz/.bgz win over -O; a level is an error only for uncompressed BCF), and a #CHROM line ending in FORMAT with no
 sample is refused (`vcfbad/format_no_samples.vcf`); rs passes both, go has not been run against them yet. GenACGT's own bcftools calls (PipelineExport, ClinVar, Haplogroups, PharmCAT, PersonSplit, ExportSheet)
-come first; `mpileup`/`call` are slice 5; `convert --gvcf2vcf` and `consensus` are not in yet.
+come first; `mpileup`/`call` are slice 5. `convert --gvcf2vcf` has its `g2v_*` cases, and `consensus` its `cons_*` cases
+(GenACGT's mitochondrion call `consensus -f ref.fa [-m thin.bed] -o chrM.fa chrM.vcf.gz` and every option, on
+`corpus/gen.sh consensus`'s chrM: 67 cases comparing stdout, stderr, the exit status and the files written; the oracle
+against itself 67/67, rs 67/67).
 
 | Port | Slice 4 | Not matching |
 |---|---|---|

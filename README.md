@@ -104,7 +104,8 @@ malformed) has its own cases in slices 1, 2 and 5 (the Go port does not read SAM
 - Slice 1: `view`, `index`, `idxstats`, `flagstat`, `quickcheck`.
 - Slice 2: `sort`, `merge`, `cat`, `reheader`, `faidx`, and `view -N`/`-e`/`@PG`.
 - Slice 3: `collate`, `fixmate`, `markdup`, `fastq`/`fasta`, `import`.
-- Slice 4: bcftools `view`, `query`, `index`, `sort`, `concat`, `filter` (a `bcftools` binary next to `samtools`).
+- Slice 4: bcftools `view`, `query`, `index`, `sort`, `concat`, `filter` (a `bcftools` binary next to `samtools`),
+  and in the Rust port `convert --gvcf2vcf` and `consensus` (GenACGT's mitochondrion sequence, every option).
 - Slice 5: bcftools `mpileup` and `call`, and samtools `mpileup` (the text pileup), with GenACGT's arguments (Rust
   port).
 - Slice 6: CRAM input (Rust port). htslib's own CRAM test files written as CRAM 2.1, 3.0 and 3.1
