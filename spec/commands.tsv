@@ -52,6 +52,32 @@ view_regions2	1	indexed	stdout	view {in} {regions2}
 view_regions2_threads	1	indexed	stdout	view -@ 4 {in} {regions2}
 view_region_threads_c	1	indexed	stdout	view -@ 2 -c {in} {region}
 view_region_c	1	indexed	stdout	view -c {in} {region}
+# view -L (a BED: reads overlapping it) and -M (the multi-region iterator: each read once, in the file's order; with
+# -L, the BED cut to the regions). GenACGT's mixed-sample split: view -q 1 -M -L sites.bed in.bam chrY. {viewbed}: a
+# BED from the input's reads (harness: sites, windows, CHROM POS lines, a missing contig). Errors on smp/ (once).
+view_M_L	1	indexed	stdout	view -M -L {viewbed} {in}
+view_M_L_q_region	1	indexed	stdout	view -q 1 -M -L {viewbed} {in} {region}
+view_M_L_regions2	1	indexed	stdout	view -M -L {viewbed} {in} {regions2}
+view_M_L_c	1	indexed	stdout	view -c -M -L {viewbed} {in}
+view_M_regions2	1	indexed	stdout	view -M {in} {regions2}
+view_L	1	indexed	stdout	view -L {viewbed} {in}
+view_L_regions2	1	indexed	stdout	view -L {viewbed} {in} {regions2}
+view_region_file	1	indexed	stdout	view -c --region-file {viewbed} {in}
+view_M_L_smp	1	once	files_err	view -M -L {data}/smp/sites.bed {data}/smp/edge.bam
+view_M_L_smp_q_c1	1	once	files_err	view -q 1 -M -L {data}/smp/sites.bed {data}/smp/edge.bam c1
+view_M_L_smp_regs	1	once	files_err	view -M -L {data}/smp/sites.bed.gz {data}/smp/edge.bam c2 c1:1-1500 c1:1400-1600 zz
+view_M_L_smp_cram	1	once	files_err	view -T {data}/smp/ref.fa -M -L {data}/smp/sites.bed {data}/smp/edge.cram c1 c2
+view_M_L_smp_cram_all	1	once	files_err	view -T {data}/smp/ref.fa -M -L {data}/smp/sites.bed {data}/smp/edge.cram
+view_L_smp_cram	1	once	files_err	view -T {data}/smp/ref.fa -L {data}/smp/sites.bed {data}/smp/edge.cram
+view_M_L_smp_unmapped	1	once	files_err	view -M {data}/smp/edge.bam c3 *
+view_M_L_bad	1	once	files_err	view -M -L {data}/smp/bad.bed {data}/smp/edge.bam c1
+view_M_L_bad2	1	once	files_err	view -M -L {data}/smp/bad2.bed {data}/smp/edge.bam
+view_L_missing	1	once	files_err	view -L {data}/smp/missing.bed {data}/smp/edge.bam
+view_M_none	1	once	files_err	view -M {data}/smp/edge.bam
+view_M_noidx	1	once	files_err	view -M -L {data}/smp/sites.bed {data}/smp/noidx.bam
+view_M_L_nolist	1	once	files_err	view -M -L {data}/smp/sites.bed {data}/smp/edge.bam zz
+view_M_L_unknown	1	once	files_err	view -c -M -L {data}/smp/many.bed {data}/smp/edge.bam
+view_M_L_unknown_cram	1	once	files_err	view -c -T {data}/smp/ref.fa -M -L {data}/smp/many.bed {data}/smp/edge.cram
 view_keep_tag	1	all	stdout	view --keep-tag RG,NM --no-PG {in}
 view_b	1	all	out_bam	view -b --no-PG -o {out} {in}
 view_b1	1	all	out_bam	view -b -1 --no-PG -o {out} {in}

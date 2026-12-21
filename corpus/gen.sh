@@ -254,7 +254,7 @@ fi
 # samtools mpileup (the text pileup, slices 5 and 6). smp/: synth_smp.py's reference (ref.fa, c2 shorter than its
 # @SQ length) and edge-case reads as BAM (edge.bam, and edge2.bam with other read groups and names), edge.bam as
 # CRAM 3.0 (edge.cram), each indexed; unsorted.bam, noidx.bam (no index); -l files (sites.txt: CHR<TAB>POS without
-# a final newline as GenACGT writes it; sites.bed, also gzipped; bad.bed, bad2.bed), -G rg.txt, -b list.txt and
+# a final newline as GenACGT writes it; sites.bed, also gzipped; bad.bed, bad2.bed; many.bed), -G rg.txt, -b list.txt and
 # badlist.txt. Not in the manifest: the cases name these files ({data}/smp/...).
 if [[ $part == all || $part == smp ]]; then
 rm -rf "$data/smp" && mkdir -p "$data/smp"
@@ -271,6 +271,9 @@ print -r -- $'# comment\nbrowser x\nc1\t100\t200\nc1\t150\t160\nc1\t1490\t1530\n
 gzip -c "$d/sites.bed" > "$d/sites.bed.gz"
 print -r -- $'c1\tx' > "$d/bad.bed"
 print -r -- $'c1\t20\t10' > "$d/bad2.bed"
+# view -M -L: contigs no file has, which the iterator warns about in its hash table's order
+for i in {1..23}; do print -r -- "ctg_$i"$'\t1\t10'; done > "$d/many.bed"
+print -r -- $'c1\t1\t10\nscaffold_A\t5\t9\nHLA-B*07\t1\t2\nchrUn_X\t3\t4' >> "$d/many.bed"
 print -r -- a2 > "$d/rg.txt"
 print -r -- "$d/edge.bam"$'\n'"$d/edge2.bam" > "$d/list.txt"
 print -r -- "$d/edge.bam"$'\n'"$d/missing.bam" > "$d/badlist.txt"
