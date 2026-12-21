@@ -825,7 +825,7 @@ def run(binary, args, m, work, timeout, shared, copy):
     # {o:NAME} and {rtmp} are relative to the command's working directory (the run's own), so the paths in @PG CL
     # lines and in markdup's COMMAND line are the same for every implementation.
     subs = {"{in}": in_path, "{out}": out_path, "{in2}": m.get("path2", ""), "{tmp}": os.path.join(work, "sorttmp"),
-            "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", ""),
+            "{rtmp}": "tmpprefix", "{data}": os.path.join(ROOT, "corpus/data"), "{tab}": "\t", "{hdr}": shared.get("hdr", ""), "{names}": shared.get("names", ""), "{viewbed}": shared.get("viewbed", ""),
             "{reg2}": shared.get("reg2", ""), "{reg3}": shared.get("reg3", ""), "{regbed}": shared.get("regbed", ""),
             "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", ""), "{ref}": m.get("path2", ""),
             "{mate}": mate_of(inp)}
@@ -1234,6 +1234,27 @@ def make_shared(args, m, tmp):
         shared["names"] = os.path.join(tmp, "names.txt")
         with open(shared["names"], "wb") as f:
             f.write(b"".join(n + b"\n" for n in picked) + b"no_such_read_name\n")
+    if "{viewbed}" in args:
+        # view -L / -M: a BED from the input's reads, as GenACGT's lists of Y sites are made: every 7th placed read's
+        # first base, every 13th one's window (overlapping and adjacent intervals), every 31st as a "CHROM POS" line
+        # (1-based, bedidx's other format), a contig no file has, a comment and a track line.
+        recs = subprocess.run([ORACLE, "view", m["path"]], capture_output=True).stdout.split(b"\n")
+        lines = ["# sites", "track name=sites"]
+        for i, l in enumerate(recs):
+            f = l.split(b"\t")
+            if len(f) < 4 or f[2] == b"*":
+                continue
+            c, p = f[2].decode(errors="replace"), int(f[3])
+            if i % 7 == 0:
+                lines.append(f"{c}\t{max(p - 1, 0)}\t{p}")
+            if i % 13 == 0:
+                lines.append(f"{c}\t{p + 5}\t{p + 300}")
+            if i % 31 == 0 and p > 0:
+                lines.append(f"{c} {p}")
+        lines.append("no_such_contig_xyz\t10\t20")
+        shared["viewbed"] = os.path.join(tmp, "view.bed")
+        with open(shared["viewbed"], "w") as f:
+            f.write("".join(l + "\n" for l in lines))
     if "{reg2}" in args or "{reg3}" in args or "{regbed}" in args:
         # Region/target files as GenACGT writes them: CHROM<TAB>POS (every 3rd record, one past the end, a missing
         # contig), CHROM<TAB>BEG<TAB>END (1-based, inclusive), and a 0-based BED by its extension.
