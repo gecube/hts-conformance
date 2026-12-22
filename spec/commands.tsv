@@ -215,10 +215,11 @@ merge_lanes_u	2	lanes	stdout_bam	merge -u --no-PG -o - {in} {in2}
 merge_lanes_threads	2	lanes	out_bam	merge -@ 4 --no-PG -o {out} {in} {in2}
 merge_self	2	indexed	out_bam	merge -s 42 --no-PG -o {out} {in} {in}
 merge_self_cp	2	indexed	out_bam	merge -c -p --no-PG -o {out} {in} {in}
-cat_self	2	all	out_bam	cat --no-PG -o {out} {in} {in}
-cat_lanes	2	lanes	out_bam	cat --no-PG -o {out} {in} {in2}
+cat_self	2	all	out_bytes	cat --no-PG -o {out} {in} {in}
+cat_lanes	2	lanes	out_bytes	cat --no-PG -o {out} {in} {in2}
 cat_stdout	2	all	stdout_bam	cat -o - {in} {in}
-reheader_stdout	2	all	stdout_bam	reheader --no-PG {hdr} {in}
+cat_stdout_nopg	2	all	stdout	cat --no-PG -o - {in} {in}
+reheader_stdout	2	all	stdout	reheader --no-PG {hdr} {in}
 reheader_pg	2	all	stdout_bam	reheader {hdr} {in}
 reheader_inplace	2	all	copy_bam	reheader --no-PG -i {hdr} {in}
 faidx_index	2	fasta	copy_fai	faidx {in}
@@ -326,7 +327,7 @@ cat_stdin	2	all	files_err	cat --no-PG -o {o:x.bam} - <{in}
 # Opening errors and the options bam_cat ignores (--write-index, --output-fmt-option, -r/-p/-q/-f are CRAM's).
 cat_e_missing	2	once	files_err	cat --no-PG -o {o:x.bam} {data}/synth/small.bam {o:missing.bam}
 cat_e_missing_first	2	once	files_err	cat --no-PG -o {o:x.bam} {o:missing.bam} {data}/synth/small.bam
-cat_ignored_opts	2	all	files	cat --no-PG --write-index --output-fmt-option level=9 -r c1 -p 1/2 -q -f -o {o:x.bam} {in}
+cat_ignored_opts	2	all	files_bytes	cat --no-PG --write-index --output-fmt-option level=9 -r c1 -p 1/2 -q -f -o {o:x.bam} {in}
 collate_O	3	all,pe	stdout_bam	collate -O --no-PG {in}
 collate_u_O_prefix	3	all,pe	stdout_bam	collate -u -O --no-PG {in} {tmp}
 collate_o	3	all,pe	out_bam	collate --no-PG -o {out} {in}
