@@ -261,7 +261,7 @@ by contigs as CRAM 3.1 and 3.0, `-b`, `--no-PG`, `-h`, `level=9`, a `version=` t
 two-RG piece, reads without RG, `no_ref`); errors: versions that differ, BAM and CRAM mixed, a missing input (first or
 not), an output that cannot be opened, a malformed `version=`, same-size @RG lists in another order (also against
 `-h`), an RG that is no constant ("Cannot change RG number"). `files_bytes` for the outputs, `files_err` for stderr.
-`-r`, `-p`, `-q` (regions, parts, container counts through the .crai) are not in the contract. Slice 2 gained
+`-r`, `-p`, `-q` came later (catreg, below). Slice 2 gained
 `cat_e_missing*` (a missing BAM input, with htslib's line and the errno text), `cat_ignored_opts` (the options bam_cat
 takes and ignores) and two usage cases (`--threads`, a bad `--output-fmt-option`). 1,507 comparisons in slice 6 and 816 in slice 2; the oracle against itself 2,328/2,328 on
 them and the cat cases before; rs (branch cat-cram) 2,328/2,328, slices 2 and 6 in full 32,089/32,089 and
@@ -284,6 +284,26 @@ header lookup is silent), index `-n` and `-s`, consensus on VCF and BCF. `bindex
 read no header ("Warning: cannot determine contig names given the .csi index alone", contigs "n/a" with length "."),
 `-a` on a VCF names contigs from the index but gives no length; `-s` reads the header. The oracle against itself
 38/38; samtools-rs 0.2.0 passes 11 of the 38 (those without the warning, and `index -s`).
+
+samtools cat `-r`, `-p`, `-q`, `-f` of CRAM (`catreg_*`, 77 cases; 22 December 2026; GenACGT cuts chrY and chrM from a
+build's CRAM on T2T): the input's .crai gives the region's first and last container (cram_index_extents), the
+containers between are copied, and one only partly inside a `chr:beg-end` region is decoded and the region's records
+encoded again through the output (cram_filter_container, then cram_flush: a container of their own), or copied whole
+with `-f`; a multi-reference container holding only the region's reference, the whole reference asked for, is copied
+whole. `corpus/gen.sh catreg` builds `{data}/catreg` (not in the manifest), sorted and indexed CRAM in small
+containers: synth_M as 3.1 and 3.0 (containers of 1,000), with 2,500 unmapped reads at the end, every container
+multi-reference (multi_seq_per_slice=1, the last ones unmapped only), 1,600 reads over 40 small contigs in containers
+of 200 (htslib turns multi-reference on by itself), chrX with one @RG under two names, a copy without an index. The
+cases: whole contigs and ranges (one base, open end, from a position, thousands separators, past a contig's end, the
+last bases, a range that ends where a container starts), "*", ".", two inputs, the multi-reference files, `#:A-B`
+(one, backwards, open, blanks, too many, malformed), `-p N/M` with and without `-r` (without it htslib takes the first
+container as the whole range: `1/M` copies the file, `2/M` writes nothing and stops with success) and its malformed and
+zero forms, `-p` with @RG renumbering; `-q` alone and with regions; errors: an unknown contig, "*" without unmapped
+reads, a region with @RG renumbering, no index, a missing input (stdin, which has no index, only by hand: a `once`
+case's stdin is /dev/null); output options (`level=9`, a `version=`), `-h`,
+`-o -`, and a BAM input (bam_cat ignores the options). `files_bytes` for the CRAM byte for byte (`files_err` decodes
+CRAM), with `_err` twins for stderr. The oracle against itself 77/77; samtools-rs 0.2.1 passes 1 of the 77 (the BAM
+input), its branch cat-cram-region 77/77 and slice 6 in full 11,776/11,776.
 
 ## Slice 7: minibwa
 

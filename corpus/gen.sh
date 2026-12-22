@@ -23,6 +23,8 @@
 #   and consensus/), and leaves the manifest as it is.
 # `corpus/gen.sh embed2` only embed2/ (CRAM output with embed_ref=2; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh catcram` only catcram/ (CRAM pieces for samtools cat; needs mp/), and leaves the manifest as it is.
+# `corpus/gen.sh catreg` only catreg/ (indexed CRAM in small containers for samtools cat -r/-p/-q; needs mp/), and
+# leaves the manifest as it is.
 # `corpus/gen.sh sorttag` only sorttag/ (sort -t inputs), and leaves the manifest as it is.
 # `corpus/gen.sh eof` only noeof/ and cram/noeof/ (inputs without their EOF block; needs synth/, bad/, mp/ and cram/).
 set -euo pipefail
@@ -547,6 +549,45 @@ piece rgmix chrM awk '/^@RG\tID:rgA/ { next } /^@/ { print; next }
 piece rgnone chrY sed -e $'/^@RG\tID:rgA/d' -e $'s/\tRG:Z:rg[AB]//'
 for x in A B; do "$S" view --no-PG -O cram,no_ref=1 -o "$c/rg${x}n.cram" "$c/rg$x.cram"; done
 [[ $part == catcram ]] && exit 0
+fi
+
+# catreg/ (`corpus/gen.sh catreg`; needs mp/): CRAM for samtools cat -r/-p/-q/-f, sorted and indexed, its containers
+# small so that a region starts and ends inside them. r.v31 and r.v30: mp/synth_M.bam as CRAM 3.1 and 3.0 in containers
+# of 1,000 records; un: the same with 2,500 unmapped reads at the end ("*"); mr: un with multi_seq_per_slice=1
+# (every container multi-reference, the last ones unmapped reads only); auto: 1,600 of chrM's reads over 40 contigs c1-c40 (small.fa: chrM's sequence under
+# each name) in containers of 200, where htslib turns multi-reference on by itself; rgA and rgB: chrX with one @RG each
+# (rgA, rgB), containers of 500 (rgB after rgA needs its RG renumbered); noidx: r.v31 without an index.
+if [[ $part == all || $part == catreg ]] && [[ -f $data/mp/synth_M.bam ]]; then
+c=$data/catreg
+rm -rf "$c" && mkdir -p "$c"
+ref=$data/mp/synth.fa bam=$data/mp/synth_M.bam
+for v in 3.1 3.0; do
+  "$S" view -C --no-PG -T "$ref" --output-fmt-option version=$v --output-fmt-option seqs_per_slice=1000 \
+    -o "$c/r.v${v//./}.cram" "$bam"
+done
+{ "$S" view -h --no-PG "$bam"
+  "$S" view --no-PG "$bam" chrY |  # awk reads it all: a pipe closed early fails the pipeline (pipefail)
+    awk -F'\t' -v OFS='\t' 'NR <= 2500 { $1 = "u" NR; $2 = 4; $3 = "*"; $4 = 0; $5 = 0; $6 = "*"; $7 = "*"; $8 = 0; $9 = 0; print }'
+} | "$S" view -C --no-PG -T "$ref" --output-fmt-option seqs_per_slice=1000 -o "$c/un.cram" -
+"$S" view -C --no-PG -T "$ref" --output-fmt-option seqs_per_slice=1000 --output-fmt-option multi_seq_per_slice=1 \
+  -o "$c/mr.cram" "$c/un.cram"
+seq=$("$S" faidx "$ref" chrM | sed 1d)
+for i in {1..40}; do print ">c$i"; print -r -- "$seq"; done > "$c/small.fa"
+"$S" faidx "$c/small.fa"
+"$S" view -h --no-PG "$bam" chrM | awk -F'\t' -v OFS='\t' '
+  /^@HD/ { print; for (i = 1; i <= 40; i++) print "@SQ", "SN:c" i, "LN:16569"; next }
+  /^@SQ/ { next }
+  /^@/ { print; next }
+  ++n <= 1600 { $3 = "c" (int((n - 1) / 40) + 1); if ($7 != "*") $7 = "="; print }' |
+  "$S" view -C --no-PG -T "$c/small.fa" --output-fmt-option seqs_per_slice=200 -o "$c/auto.cram" -
+for x in A B; do
+  "$S" view -h --no-PG "$bam" chrX | awk -v id=rg$x '/^@RG/ { if ($2 == "ID:rgA") { sub(/ID:rgA/, "ID:" id); print } next }
+    /^@/ { print; next } { sub(/\tRG:Z:rg[AB]/, "\tRG:Z:" id); print }' |
+    "$S" view -C --no-PG -T "$ref" --output-fmt-option seqs_per_slice=500 -o "$c/rg$x.cram" -
+done
+for f in r.v31 r.v30 un mr auto rgA rgB; do "$S" index "$c/$f.cram"; done
+clone "$c/r.v31.cram" "$c/noidx.cram"
+[[ $part == catreg ]] && exit 0
 fi
 
 # samtools coverage -b (slice 8): file lists, one name a line, with the absolute paths read_file_list needs (it looks

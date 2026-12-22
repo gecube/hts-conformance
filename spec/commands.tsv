@@ -978,7 +978,7 @@ cram_cut_collate_fastq_threads	6	cramcut	files_err	collate -@ 4 -u -O --referenc
 #   version= is replaced by the inputs' version, a malformed one fails the open), -f and --write-index (no effect),
 #   pieces with other @RG lines; errors: versions that differ, BAM and CRAM mixed (either first), a missing input
 #   (either first), an output that cannot be opened, same-size @RG lists in another order, an RG that is no constant
-#   in its containers ("Cannot change RG number", after the containers before it). -r, -p and -q are not ported.
+#   in its containers ("Cannot change RG number", after the containers before it). -r, -p and -q: catreg_* below.
 cramcat_self	6	cram,cramself	files_bytes	cat -o {o:x.cram} {in} {in}
 cramcat_self_err	6	cram,cramself	files_err	cat --no-PG -o {o:x.cram} {in}
 cramcat_mp	6	crammp,crampe	files_bytes	cat --no-PG -o {o:x.cram} {in} {in}
@@ -1009,6 +1009,91 @@ cramcat_rg_three	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/p1.
 cramcat_rg_two	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram {data}/catcram/p1.v31.cram
 cramcat_rg_none	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgnone.cram
 cramcat_rg_noref	6	once	files_bytes	cat --no-PG -o {o:x.cram} {data}/catcram/rgAn.cram {data}/catcram/rgBn.cram
+# samtools cat -r/-p/-q/-f of CRAM (GenACGT: chrY and chrM cut from a build's CRAM). corpus/gen.sh catreg's indexed
+#   CRAM in small containers ({data}/catreg): a region's containers copied, the partly covered ones decoded and their
+#   records in the region encoded again through the output (cram_filter_container), or copied whole with -f; contigs
+#   whole and in part, unmapped "*", "." (nothing), past a contig's end, multi-reference containers (forced, and
+#   htslib's own on small contigs), a region that ends where a container starts (4081: r.v31's second), container numbers #:A-B, parts -p N/M (with and without -r; htslib takes the whole
+#   file as its first container), -q; errors: an unknown contig, "*" with no unmapped reads, a region and @RG
+#   renumbering, no index, malformed #: and -p, too many containers. files_bytes for the CRAM byte for byte
+#   (files_err decodes CRAM), with *_err twins for stderr; the errors and -q files_err.
+catreg_chr	6	once	files_bytes	cat -r chr2 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_range	6	once	files_bytes	cat --no-PG -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_range_err	6	once	files_err	cat --no-PG -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_range_pg	6	once	files_bytes	cat -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_range_v30	6	once	files_bytes	cat --no-PG -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v30.cram
+catreg_fast	6	once	files_bytes	cat --no-PG -f -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_fast_err	6	once	files_err	cat --no-PG -f -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_fast_v30	6	once	files_bytes	cat --no-PG -f -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v30.cram
+catreg_one_base	6	once	files_bytes	cat --no-PG -r chrX:1-1 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_open_end	6	once	files_bytes	cat --no-PG -r chrM:16000- -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_from	6	once	files_bytes	cat --no-PG -r chr1:1000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_commas	6	once	files_bytes	cat --no-PG -r chr1:1,000-2,000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_past_end	6	once	files_bytes	cat --no-PG -r chr2:200000-300000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_last	6	once	files_bytes	cat --no-PG -r chr1:299000-300000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_edge	6	once	files_bytes	cat --no-PG -r chr1:100-4081 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_unknown	6	once	files_err	cat --no-PG -r chrZ -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_unmapped	6	once	files_bytes	cat --no-PG -r '*' -o {o:x.cram} {data}/catreg/un.cram
+catreg_unmapped_err	6	once	files_err	cat --no-PG -r '*' -o {o:x.cram} {data}/catreg/un.cram
+catreg_unmapped_none	6	once	files_err	cat --no-PG -r '*' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_dot	6	once	files_bytes	cat --no-PG -r . -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_two	6	once	files_bytes	cat --no-PG -r chr1:5000-9000 -o {o:x.cram} {data}/catreg/r.v31.cram {data}/catreg/r.v31.cram
+catreg_un_chrY	6	once	files_bytes	cat --no-PG -r chrY:100-35000 -o {o:x.cram} {data}/catreg/un.cram
+catreg_mr_range	6	once	files_bytes	cat --no-PG -r chr1:5000-9000 -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_chr	6	once	files_bytes	cat --no-PG -r chr2 -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_chr_err	6	once	files_err	cat --no-PG -r chr2 -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_chrM	6	once	files_bytes	cat --no-PG -r chrM -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_tail	6	once	files_bytes	cat --no-PG -r chrM:16500- -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_last	6	once	files_bytes	cat --no-PG -r chr1:299000-300000 -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_unmapped	6	once	files_bytes	cat --no-PG -r '*' -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_unmapped_err	6	once	files_err	cat --no-PG -r '*' -o {o:x.cram} {data}/catreg/mr.cram
+catreg_mr_fast	6	once	files_bytes	cat --no-PG -f -r chr1:5000-9000 -o {o:x.cram} {data}/catreg/mr.cram
+catreg_auto_chr	6	once	files_bytes	cat --no-PG -r c3 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_auto_range	6	once	files_bytes	cat --no-PG -r c3:100-5000 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_auto_range_err	6	once	files_err	cat --no-PG -r c3:100-5000 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_auto_fast	6	once	files_bytes	cat --no-PG -f -r c3:100-5000 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_auto_tail	6	once	files_bytes	cat --no-PG -r c7:16000-16500 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_auto_last	6	once	files_bytes	cat --no-PG -r c40 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_auto_mid	6	once	files_bytes	cat --no-PG -r c20:2000-9000 -o {o:x.cram} {data}/catreg/auto.cram
+catreg_cnum	6	once	files_bytes	cat --no-PG -r '#:3-5' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_one	6	once	files_bytes	cat --no-PG -r '#:7' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_back	6	once	files_bytes	cat --no-PG -r '#:5-2' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_open	6	once	files_bytes	cat --no-PG -r '#:200-' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_blank	6	once	files_bytes	cat --no-PG -r '#: 3 - 4' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_mr	6	once	files_bytes	cat --no-PG -r '#:2-6' -o {o:x.cram} {data}/catreg/mr.cram
+catreg_cnum_bad	6	once	files_err	cat --no-PG -r '#:x' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_many	6	once	files_err	cat --no-PG -r '#:1-99999' -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_cnum_end	6	once	files_err	cat --no-PG -r '#:208' -o {o:x.cram} {data}/catreg/mr.cram
+catreg_part1	6	once	files_bytes	cat --no-PG -p 1/4 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part2	6	once	files_bytes	cat --no-PG -p 2/4 -o {o:x.cram} {data}/catreg/r.v31.cram {data}/catreg/r.v31.cram
+catreg_part_reg	6	once	files_bytes	cat --no-PG -r chr1 -p 2/4 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_reg_err	6	once	files_err	cat --no-PG -r chr1 -p 2/4 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_reg_last	6	once	files_bytes	cat --no-PG -r chr1 -p 4/4 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_reg_past	6	once	files_bytes	cat --no-PG -r chr1 -p 9/4 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_range	6	once	files_bytes	cat --no-PG -r chr1:100000-150000 -p 2/3 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_range_v30	6	once	files_bytes	cat --no-PG -r chr1:100000-150000 -p 3/3 -o {o:x.cram} {data}/catreg/r.v30.cram
+catreg_part_cnum	6	once	files_bytes	cat --no-PG -r '#:3' -p 1/1 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_zero	6	once	files_bytes	cat --no-PG -r chr1 -p 1/0 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_none	6	once	files_bytes	cat --no-PG -r chr1 -p 0/4 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_bad	6	once	files_err	cat --no-PG -p x -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_part_rg	6	once	files_bytes	cat --no-PG -p 1/2 -o {o:x.cram} {data}/catreg/rgA.cram {data}/catreg/rgB.cram
+catreg_rg_reg	6	once	files_err	cat --no-PG -r chrX:1000-20000 -o {o:x.cram} {data}/catreg/rgA.cram {data}/catreg/rgB.cram
+catreg_rg_reg_first	6	once	files_err	cat --no-PG -r chrX:1000-20000 -o {o:x.cram} {data}/catreg/rgB.cram {data}/catreg/rgA.cram
+catreg_noidx	6	once	files_err	cat --no-PG -r chr1 -o {o:x.cram} {data}/catreg/noidx.cram
+catreg_noidx_part	6	once	files_err	cat --no-PG -p 1/2 -o {o:x.cram} {data}/catreg/noidx.cram
+catreg_stdout	6	once	files_bytes	cat --no-PG -r chr2:1000-3000 -o - {data}/catreg/r.v31.cram
+catreg_level9	6	once	files_bytes	cat --no-PG --output-fmt-option level=9 -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_version	6	once	files_bytes	cat --no-PG --output-fmt-option version=3.0 -r chr1:100000-150000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_h	6	once	files_bytes	cat --no-PG -h {data}/catreg/rgA.cram -r chr1:100000-110000 -o {o:x.cram} {data}/catreg/r.v31.cram
+catreg_bam	6	once	files_err	cat --no-PG -r chr1 -p 1/2 -q -o {o:x.bam} {data}/mp/synth_M.bam
+catreg_q	6	once	files_err	cat -q {data}/catreg/r.v31.cram {data}/catreg/un.cram {data}/catreg/mr.cram {data}/catreg/auto.cram
+catreg_q_reg	6	once	files_err	cat -q -r chr1:1000-2000 {data}/catreg/r.v31.cram
+catreg_q_reg_mr	6	once	files_err	cat -q -r chr2 {data}/catreg/mr.cram
+catreg_q_unmapped	6	once	files_err	cat -q -r '*' {data}/catreg/un.cram
+catreg_q_auto	6	once	files_err	cat -q -r c3 {data}/catreg/auto.cram
+catreg_q_unknown	6	once	files_err	cat -q -r chrZ {data}/catreg/r.v31.cram
+catreg_q_noidx	6	once	files_err	cat -q {data}/catreg/r.v31.cram {data}/catreg/noidx.cram
+catreg_q_missing	6	once	files_err	cat -q {data}/catreg/r.v31.cram {data}/catreg/missing.cram
 cramcat_rg_h	6	once	files_bytes	cat --no-PG -h {data}/catcram/rgB.cram -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram
 cramcat_e_versions	6	once	files_err	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/catcram/p2.v30.cram
 cramcat_e_bam	6	once	files_err	cat -o {o:x.cram} {data}/catcram/p1.v31.cram {data}/mp/synth_M.bam
