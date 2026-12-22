@@ -1507,3 +1507,47 @@ eof_collate_pipe_threads	3	noeof	files_err	collate -@ 4 --no-PG -o {o:x.bam} - {
 eof_markdup_pipe_threads	3	noeof	files_err	markdup -@ 4 --no-PG - {o:x.bam} <|{in}
 tidrange_fastq	1	tidrange	files_err	fastq {in}
 tidrange_fasta	1	tidrange	files_err	fasta {in}
+# An index older than its file (hts_idx_load3: "[W::hts_idx_load3] The index file is older than the data file: INDEX",
+# whole seconds, local files): {data}/staleidx (`corpus/gen.sh staleidx`), each old index dated 1 January 2000. htslib
+# checks the index it was given or found for sam_index_load*, tbx_index_load2 and bcf_index_load2, not the one
+# vcf_hdr_read looks up silently, and never a CRAM's .crai. It looks for FILE.csi first (small_csi, mt_csi: an old .csi
+# beside a fresh .bai or .tbi warns; small_bai, mt_tbi2: the other way round does not), then FILE's last extension
+# replaced (small_stem.bai). Without a region view and idxstats of a SAM.gz load no index; --verbosity 2 hides it.
+stale_view_region	1	once	files_err	view -c {data}/staleidx/small.bam chr1
+stale_view_regions	1	once	files_err	view {data}/staleidx/small.bam chr2:1-100000 chrX
+stale_view_M	1	once	files_err	view -c -M {data}/staleidx/small.bam chr1 chr2
+stale_view_M_L	1	once	files_err	view -c -M -L {data}/staleidx/small.bed {data}/staleidx/small.bam
+stale_view_L	1	once	files_err	view -c -L {data}/staleidx/small.bed {data}/staleidx/small.bam
+stale_view_noregion	1	once	files_err	view -c {data}/staleidx/small.bam
+stale_view_quiet	1	once	files_err	view --verbosity 2 -c {data}/staleidx/small.bam chr1
+stale_view_stem	1	once	files_err	view -c {data}/staleidx/small_stem.bam chr1
+stale_view_csi_first	1	once	files_err	view -c {data}/staleidx/small_csi.bam chr1
+stale_view_bai_behind	1	once	files_err	view -c {data}/staleidx/small_bai.bam chr1
+stale_view_samgz	1	once	files_err	view -c {data}/staleidx/small.sam.gz chr1
+stale_view_cram	6	once	files_err	view -c -T {data}/cram/ce.fa {data}/staleidx/ce.cram CHROMOSOME_I
+stale_idxstats	1	once	files_err	idxstats {data}/staleidx/small.bam
+stale_idxstats_X	1	once	files_err	idxstats -X {data}/staleidx/small_bai.bam {data}/staleidx/small_bai.bam.bai
+stale_idxstats_samgz	1	once	files_err	idxstats {data}/staleidx/small.sam.gz
+stale_coverage_r	8	once	files_err	coverage -r chrM {data}/staleidx/mp.bam
+stale_mpileup_r	5	once	files_err	mpileup -r chrM:1-300 -f {data}/mp/synth.fa {data}/staleidx/mp.bam
+stale_mpileup_X	5	once	files_err	mpileup -X -r chrM:1-300 -f {data}/mp/synth.fa {data}/staleidx/mp.bam {data}/staleidx/mp.bam.bai
+stale_bmpileup_r	5	once	files_err	bcftools mpileup --no-version -r chrM:1-300 -f {data}/mp/synth.fa {data}/staleidx/mp.bam
+stale_bv_r	4	once	files_err	bcftools view --no-version -H -r chrM:100-3000 {data}/staleidx/mt.vcf.gz
+stale_bv_r_tbi	4	once	files_err	bcftools view --no-version -H -r chrM:100-3000 {data}/staleidx/mt_tbi.vcf.gz
+stale_bv_r_csi_first	4	once	files_err	bcftools view --no-version -H -r chrM:100-3000 {data}/staleidx/mt_csi.vcf.gz
+stale_bv_r_tbi_behind	4	once	files_err	bcftools view --no-version -H -r chrM:100-3000 {data}/staleidx/mt_tbi2.vcf.gz
+stale_bv_r_bcf	4	once	files_err	bcftools view --no-version -H -r chrM:100-3000 {data}/staleidx/mt.bcf
+stale_bv_noregion	4	once	files_err	bcftools view --no-version -H {data}/staleidx/mt.vcf.gz
+stale_bq_r	4	once	files_err	bcftools query -r chrM -f '%POS\n' {data}/staleidx/mt.vcf.gz
+stale_bindex_n	4	once	files_err	bcftools index -n {data}/staleidx/mt.vcf.gz
+stale_bindex_s_tbi	4	once	files_err	bcftools index -s {data}/staleidx/mt_tbi.vcf.gz
+stale_bindex_n_bcf	4	once	files_err	bcftools index -n {data}/staleidx/mt.bcf
+bindex_n_bcf_names	4	once	files_err	bcftools index -n {data}/consensus/mt.bcf
+bindex_a_bcf_names	4	once	files_err	bcftools index -a {data}/consensus/mt.bcf
+bindex_s_bcf_names	4	once	files_err	bcftools index -s {data}/consensus/mt.bcf
+bindex_a_vcf_names	4	once	files_err	bcftools index -a {data}/consensus/mt.vcf.gz
+bindex_as_vcf_names	4	once	files_err	bcftools index -a -s {data}/consensus/two.vcf.gz
+stale_bindex_n_csi_first	4	once	files_err	bcftools index -n {data}/staleidx/mt_csi.vcf.gz
+stale_cons	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/staleidx/mt.vcf.gz
+stale_cons_bcf	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/staleidx/mt.bcf
+stale_cons_tbi_behind	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/staleidx/mt_tbi2.vcf.gz

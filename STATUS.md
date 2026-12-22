@@ -267,6 +267,24 @@ takes and ignores) and two usage cases (`--threads`, a bad `--output-fmt-option`
 them and the cat cases before; rs (branch cat-cram) 2,328/2,328, slices 2 and 6 in full 32,089/32,089 and
 11,698/11,698; samtools-rs main passes 1 of the 1,507 (a BAM first input) and none of the 816.
 
+An index older than its file (`stale_*`, 33 cases, and `bindex_*_names`, 5; 22 December 2026): htslib's hts_idx_load3
+warns "[W::hts_idx_load3] The index file is older than the data file: INDEX" when the index's st_mtime, in whole
+seconds, is before the file's, for an index it was given or found (sam_index_load*, tbx_index_load2,
+bcf_index_load2), not for vcf_hdr_read's silent lookup and never for a CRAM's .crai. The corpus met it by accident: its
+consensus part cloned mt.vcf.gz.csi for mt_noeof.vcf.gz (a clone keeps the time), so when a second passed between
+the two, `cons_err_noeof` got the warning from the oracle; the CI corpus cache of d10bbe6 kept that, and main's macOS
+shard 1/4 failed. The clone is now touched. `corpus/gen.sh staleidx` builds `{data}/staleidx` (not in the manifest):
+synth/small.bam with an old .bai, with one named FILE-minus-extension.bai, with an old .csi beside a fresh .bai and
+the other way round (htslib looks for FILE.csi first); a BGZF SAM, mp/synth_M.bam and a CRAM 3.0 with old indexes;
+the consensus VCF with an old .csi, an old .tbi, an old .csi beside a fresh .tbi and the other way round, and the BCF
+with an old .csi; every old index dated 1 January 2000. The cases: view with regions, `-M`, `-M -L`, `-L` alone and no
+region (no index, no warning), `--verbosity 2`; idxstats, `-X`, and a SAM.gz (the slow method, no index); coverage,
+samtools mpileup (`-r`, `-X`) and bcftools mpileup on BAM; bcftools view and query with `-r` (and view without, whose
+header lookup is silent), index `-n` and `-s`, consensus on VCF and BCF. `bindex_*_names`: `index -n`/`-a` on a BCF
+read no header ("Warning: cannot determine contig names given the .csi index alone", contigs "n/a" with length "."),
+`-a` on a VCF names contigs from the index but gives no length; `-s` reads the header. The oracle against itself
+38/38; samtools-rs 0.2.0 passes 11 of the 38 (those without the warning, and `index -s`).
+
 ## Slice 7: minibwa
 
 GenACGT indexes a reference once with `minibwa index REF REF` (`-l`, bwtgen's builder in blocks, below 64 GB) and aligns
