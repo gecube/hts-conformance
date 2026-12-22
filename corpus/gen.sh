@@ -19,6 +19,8 @@
 # `corpus/gen.sh cov` only cov/ (file lists for samtools coverage -b; needs mp/).
 # `corpus/gen.sh g2v` only g2v/ (bcftools convert --gvcf2vcf inputs; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh consensus` only consensus/ (bcftools consensus inputs), and leaves the manifest as it is.
+# `corpus/gen.sh staleidx` only staleidx/ (inputs whose index is older than the file; needs synth/, sam/, mp/, cram/
+#   and consensus/), and leaves the manifest as it is.
 # `corpus/gen.sh embed2` only embed2/ (CRAM output with embed_ref=2; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh catcram` only catcram/ (CRAM pieces for samtools cat; needs mp/), and leaves the manifest as it is.
 # `corpus/gen.sh sorttag` only sorttag/ (sort -t inputs), and leaves the manifest as it is.
@@ -331,6 +333,8 @@ done
 clone "$c/mt.vcf.gz" "$c/mt_tbi.vcf.gz" && "$B" index -f -t "$c/mt_tbi.vcf.gz"
 clone "$c/mt.vcf.gz" "$c/mt_noidx.vcf.gz"
 head -c $(( $(size_of "$c/mt.vcf.gz") - 28 )) "$c/mt.vcf.gz" > "$c/mt_noeof.vcf.gz" && clone "$c/mt.vcf.gz.csi" "$c/mt_noeof.vcf.gz.csi"
+# a clone keeps mt.vcf.gz.csi's time: a second older than the cut file and htslib warns that the index is older
+touch "$c/mt_noeof.vcf.gz.csi"
 "$B" view --no-version -Ob -o "$c/mt.bcf" "$c/mt.vcf" && "$B" index -f "$c/mt.bcf"
 "$S" faidx "$c/mt.fa"
 "$root/oracle/prefix/bin/bgzip" -c "$c/mt.fa" > "$c/mt.fa.gz"
@@ -584,6 +588,41 @@ rm -rf "$data/sorttag" && mkdir -p "$data/sorttag"
 } > "$data/sorttag/mixed.sam"
 fi
 [[ $part == sorttag ]] && exit 0
+
+# staleidx/: inputs whose index is older than the file, for hts_idx_load3's "The index file is older than the data
+# file" warning (BAM, BGZF SAM, VCF and BCF; a CRAM's .crai is loaded without the check). Copies of synth/small.bam
+# with its .bai; with a .bai named small_stem.bai; with a fresh .bai and an old .csi (small_csi: htslib takes the
+# .csi first) and the other way round (small_bai); sam/gz's synth_small.sam.gz with its .bai; mp/synth_M.bam with its
+# .bai (with mp/synth.fa); cram/ce#1000.v30.cram with its .crai (with cram/ce.fa); consensus/mt.vcf.gz with its .csi,
+# with a .tbi (mt_tbi), with a fresh .tbi and an old .csi (mt_csi) and the other way round (mt_tbi2), and mt.bcf with
+# its .csi; small.bed for view -L. An old index is dated 1 January 2000. `corpus/gen.sh staleidx` builds them alone (needs synth/, sam/,
+# mp/, cram/ and consensus/).
+if [[ $part == all || $part == staleidx ]]; then
+B=$root/oracle/prefix/bin/bcftools
+st=$data/staleidx
+rm -rf "$st" && mkdir -p "$st"
+old() { touch -t 200001010000 "$@"; }
+for n in small small_stem small_csi small_bai; do clone "$data/synth/small.bam" "$st/$n.bam"; done
+clone "$data/synth/small.bam.bai" "$st/small.bam.bai" && old "$st/small.bam.bai"
+clone "$data/synth/small.bam.bai" "$st/small_stem.bai" && old "$st/small_stem.bai"
+for n in small_csi small_bai; do
+  "$S" index -c "$st/$n.bam" && clone "$data/synth/small.bam.bai" "$st/$n.bam.bai" && touch "$st/$n.bam.bai"
+done
+old "$st/small_csi.bam.csi" "$st/small_bai.bam.bai"
+clone "$data/sam/gz/synth_small.sam.gz" "$st/small.sam.gz" && clone "$data/sam/gz/synth_small.sam.gz.bai" "$st/small.sam.gz.bai"
+clone "$data/mp/synth_M.bam" "$st/mp.bam" && clone "$data/mp/synth_M.bam.bai" "$st/mp.bam.bai"
+clone "$data/cram/ce#1000.v30.cram" "$st/ce.cram" && clone "$data/cram/ce#1000.v30.cram.crai" "$st/ce.cram.crai"
+old "$st/small.sam.gz.bai" "$st/mp.bam.bai" "$st/ce.cram.crai"
+print -r -- $'chr1\t1000\t60000\nchr2\t0\t30000' > "$st/small.bed"
+c=$data/consensus
+for n in mt mt_tbi mt_csi mt_tbi2; do clone "$c/mt.vcf.gz" "$st/$n.vcf.gz"; done
+clone "$c/mt.vcf.gz.csi" "$st/mt.vcf.gz.csi"
+"$B" index -f -t "$st/mt_tbi.vcf.gz"
+for n in mt_csi mt_tbi2; do "$B" index -f "$st/$n.vcf.gz" && "$B" index -f -t "$st/$n.vcf.gz"; done
+clone "$c/mt.bcf" "$st/mt.bcf" && clone "$c/mt.bcf.csi" "$st/mt.bcf.csi"
+old "$st/mt.vcf.gz.csi" "$st/mt_tbi.vcf.gz.tbi" "$st/mt_csi.vcf.gz.csi" "$st/mt_tbi2.vcf.gz.tbi" "$st/mt.bcf.csi"
+[[ $part == staleidx ]] && { print "corpus: staleidx/ $(du -sh $st | cut -f1)"; exit 0; }
+fi
 
 {
   print -r -- $'name\tpath\tkind\tindexed\tpath2'
