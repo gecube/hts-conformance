@@ -1637,3 +1637,93 @@ stale_bindex_n_csi_first	4	once	files_err	bcftools index -n {data}/staleidx/mt_c
 stale_cons	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/staleidx/mt.vcf.gz
 stale_cons_bcf	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/staleidx/mt.bcf
 stale_cons_tbi_behind	4	once	files_err	bcftools consensus -f {data}/consensus/mt.fa {data}/staleidx/mt_tbi2.vcf.gz
+# samtools fastq and fasta of CRAM: the tags -T and -d see are the stored ones, since bam_fastq.c sets CRAM_OPT_DECODE_MD to 0 (no
+# NM or MD computed from the reference), and only the fields it needs are decoded (CRAM_OPT_REQUIRED_FIELDS).
+cram_fastq	6	cram	stdout	fastq --reference {ref} {in}
+cram_fastq_T_nm_md	6	cram	stdout	fastq -T NM,MD --reference {ref} {in}
+cram_fastq_T_rg_nm	6	cram	stdout	fastq -T RG,NM --reference {ref} {in}
+cram_fastq_T_all	6	cram	stdout	fastq -T '*' --reference {ref} {in}
+cram_fastq_T_all_threads	6	cram	stdout	fastq -@ 4 -T '*' --reference {ref} {in}
+cram_fastq_T_all_self	6	cramself	stdout	fastq -T '*' {in}
+cram_fastq_t	6	cram	stdout	fastq -t --reference {ref} {in}
+cram_fastq_O	6	cram	stdout	fastq -O --reference {ref} {in}
+cram_fastq_d_nm	6	cram	stdout	fastq -d NM:0 --reference {ref} {in}
+cram_fastq_d_md	6	cram	stdout	fastq -d MD --reference {ref} {in}
+cram_fastq_d_rg	6	cram	stdout	fastq -d RG:rg1 --reference {ref} {in}
+cram_fastq_d_rg_T	6	cram	stdout	fastq -d RG -T RG --reference {ref} {in}
+cram_fasta_T_md	6	cram	stdout	fasta -T MD --reference {ref} {in}
+# --input-fmt-option and --input-fmt of the commands that take them (SAM_OPT_GLOBAL_OPTIONS): an unknown option is the
+# command's usage, --input-fmt (declared '-', getopt_long's '?') too, reference=FILE is the input's reference.
+# required_fields= reads base 10 only in htslib 1.25 (KNOWN_DISCREPANCIES.md row 37): 0x1FF is an error, 511 is not.
+inopt_bad_coverage	8	once	files_err	coverage --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_coverage	8	once	files_err	coverage --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_coverage	8	once	files_err	coverage --input-fmt bam {data}/smp/edge.bam
+inopt_bad_fastq	3	once	files_err	fastq --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_fastq	3	once	files_err	fastq --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_fastq	3	once	files_err	fastq --input-fmt bam {data}/smp/edge.bam
+inopt_bad_fasta	3	once	files_err	fasta --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_fasta	3	once	files_err	fasta --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_fasta	3	once	files_err	fasta --input-fmt bam {data}/smp/edge.bam
+inopt_bad_collate	3	once	files_err	collate -O --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_collate	3	once	files_err	collate -O --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_collate	3	once	files_err	collate -O --input-fmt bam {data}/smp/edge.bam
+inopt_bad_fixmate	3	once	files_err	fixmate --input-fmt-option nonsense=1 {data}/smp/edge.bam {o:x.bam}
+inopt_hex_fixmate	3	once	files_err	fixmate --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam {o:x.bam}
+inopt_fmt_fixmate	3	once	files_err	fixmate --input-fmt bam {data}/smp/edge.bam {o:x.bam}
+inopt_bad_markdup	3	once	files_err	markdup --input-fmt-option nonsense=1 {data}/smp/edge.bam {o:x.bam}
+inopt_hex_markdup	3	once	files_err	markdup --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam {o:x.bam}
+inopt_fmt_markdup	3	once	files_err	markdup --input-fmt bam {data}/smp/edge.bam {o:x.bam}
+inopt_bad_flagstat	1	once	files_err	flagstat --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_flagstat	1	once	files_err	flagstat --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_flagstat	1	once	files_err	flagstat --input-fmt bam {data}/smp/edge.bam
+inopt_bad_idxstats	1	once	files_err	idxstats --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_idxstats	1	once	files_err	idxstats --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_idxstats	1	once	files_err	idxstats --input-fmt bam {data}/smp/edge.bam
+inopt_bad_mpileup	5	once	files_err	mpileup --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_mpileup	5	once	files_err	mpileup --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_mpileup	5	once	files_err	mpileup --input-fmt bam {data}/smp/edge.bam
+inopt_bad_view	1	once	files_err	view --input-fmt-option nonsense=1 {data}/smp/edge.bam
+inopt_hex_view	1	once	files_err	view --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
+inopt_fmt_view	1	once	files_err	view --input-fmt bam {data}/smp/edge.bam
+inopt_bad_import	3	once	files_err	import --input-fmt-option nonsense=1 {o:none.fq}
+inopt_fmt_import	3	once	files_err	import --input-fmt fastq {o:none.fq}
+inopt_ref_coverage	6	once	files_err	coverage --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+inopt_ref_fastq	6	once	files_err	fastq -T RG --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+inopt_ref_flagstat	6	once	files_err	flagstat --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+inopt_ref_idxstats	6	once	files_err	idxstats --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+inopt_ref_view	6	once	files_err	view --no-PG --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+inopt_ref_flagstat_threads	6	once	files_err	flagstat -@ 2 --input-fmt-option reference={data}/smp/ref.fa {data}/smp/edge.cram
+# a reference that cannot be read fails the CRAM's opening (hts_opt_apply in hts_open_format); a BAM input ignores it.
+inopt_noref_collate	6	once	files_err	collate -O --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_fixmate	6	once	files_err	fixmate --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram {o:x.bam}
+inopt_noref_markdup	6	once	files_err	markdup --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram {o:x.bam}
+inopt_noref_sort	6	once	files_err	sort --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_fastq	6	once	files_err	fastq --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_flagstat	6	once	files_err	flagstat --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_idxstats	6	once	files_err	idxstats --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_view	6	once	files_err	view --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_coverage	6	once	files_err	coverage --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_mpileup	6	once	files_err	mpileup --input-fmt-option reference={o:missing.fa} {data}/smp/edge.cram
+inopt_noref_flagstat_bam	1	once	files_err	flagstat --input-fmt-option reference={o:missing.fa} {data}/smp/edge.bam
+noref_view_T	6	once	files_err	view -T {o:missing.fa} {data}/smp/edge.cram
+# view --input-fmt-option required_fields=N, the mask in decimal (GenACGT asks a CRAM without its reference for 511: every
+# column but SEQ, QUAL and the tags).
+# No mask here asks for QUAL without SEQ (1535): samtools then prints a SEQ from memory it never wrote, another one each time
+# (KNOWN_DISCREPANCIES.md row 40).
+cram_view_rf_511	6	cram	stdout	view --input-fmt-option required_fields=511 --reference {ref} {in}
+cram_view_rf_2	6	cram	stdout	view --input-fmt-option required_fields=2 --reference {ref} {in}
+cram_view_rf_8	6	cram	stdout	view --input-fmt-option required_fields=8 --reference {ref} {in}
+cram_view_rf_2559	6	cram	stdout	view --input-fmt-option required_fields=2559 --reference {ref} {in}
+cram_view_rf_4097	6	cram	stdout	view --input-fmt-option required_fields=4097 --reference {ref} {in}
+cram_view_rf_0	6	cram	stdout	view --input-fmt-option required_fields=0 --reference {ref} {in}
+cram_view_rf_511_noref	6	cram	files_err	view -@ 2 --input-fmt-option required_fields=511 {in}
+cram_view_rf_511_region	6	cramidx	stdout	view --input-fmt-option required_fields=511 {in} {region}
+cram_view_rf_511_c	6	cram	stdout	view -c -q 20 --input-fmt-option required_fields=511 --reference {ref} {in}
+cram_view_rf_511_u	6	cram	stdout_bam	view -u --no-PG --input-fmt-option required_fields=511 --reference {ref} {in}
+view_rf_bam	1	once	files_err	view --input-fmt-option required_fields=511 {data}/smp/edge.bam
+# view with a -q or -m that is no number: the message, exit status 0 and, with -c, the count 0.
+view_bad_q	1	once	files_err	view -q X {data}/smp/edge.bam
+view_c_bad_q	1	once	files_err	view -c -q X {data}/smp/edge.bam
+view_bad_m	1	once	files_err	view -m X {data}/smp/edge.bam
+view_c_bad_m	1	once	files_err	view -c -m X {data}/smp/edge.bam
+view_c_bad_q_out	1	once	files_err	view -c -q X -o {o:n.txt} {data}/smp/edge.bam
