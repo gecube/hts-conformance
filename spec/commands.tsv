@@ -1654,7 +1654,7 @@ cram_fastq_d_rg_T	6	cram	stdout	fastq -d RG -T RG --reference {ref} {in}
 cram_fasta_T_md	6	cram	stdout	fasta -T MD --reference {ref} {in}
 # --input-fmt-option and --input-fmt of the commands that take them (SAM_OPT_GLOBAL_OPTIONS): an unknown option is the
 # command's usage, --input-fmt (declared '-', getopt_long's '?') too, reference=FILE is the input's reference.
-# required_fields= reads base 10 only in htslib 1.25 (KNOWN_DISCREPANCIES.md): 0x1FF is an error, 511 is not.
+# required_fields= reads base 10 only in htslib 1.25 (KNOWN_DISCREPANCIES.md row 37): 0x1FF is an error, 511 is not.
 inopt_bad_coverage	8	once	files_err	coverage --input-fmt-option nonsense=1 {data}/smp/edge.bam
 inopt_hex_coverage	8	once	files_err	coverage --input-fmt-option required_fields=0x1FF {data}/smp/edge.bam
 inopt_fmt_coverage	8	once	files_err	coverage --input-fmt bam {data}/smp/edge.bam
