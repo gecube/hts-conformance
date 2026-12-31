@@ -1708,10 +1708,11 @@ inopt_noref_flagstat_bam	1	once	files_err	flagstat --input-fmt-option reference=
 noref_view_T	6	once	files_err	view -T {o:missing.fa} {data}/smp/edge.cram
 # view --input-fmt-option required_fields=N, the mask in decimal (GenACGT asks a CRAM without its reference for 511: every
 # column but SEQ, QUAL and the tags).
+# No mask here asks for QUAL without SEQ (1535): samtools then prints a SEQ from memory it never wrote, another one each time
+# (KNOWN_DISCREPANCIES.md row 40).
 cram_view_rf_511	6	cram	stdout	view --input-fmt-option required_fields=511 --reference {ref} {in}
 cram_view_rf_2	6	cram	stdout	view --input-fmt-option required_fields=2 --reference {ref} {in}
 cram_view_rf_8	6	cram	stdout	view --input-fmt-option required_fields=8 --reference {ref} {in}
-cram_view_rf_1535	6	cram	stdout	view --input-fmt-option required_fields=1535 --reference {ref} {in}
 cram_view_rf_2559	6	cram	stdout	view --input-fmt-option required_fields=2559 --reference {ref} {in}
 cram_view_rf_4097	6	cram	stdout	view --input-fmt-option required_fields=4097 --reference {ref} {in}
 cram_view_rf_0	6	cram	stdout	view --input-fmt-option required_fields=0 --reference {ref} {in}
