@@ -168,6 +168,8 @@ def inputs_for(case, manifest):
         return samchunk_inputs()  # at a chunk's end (samchunk_inputs)
     if sel == "samchunkbad":  # the bad-line ones only
         return [m for m in samchunk_inputs() if "_bad." in m["name"]]
+    if sel in ("csi", "csimp", "csibad", "csitext"):  # BAMs whose only index is a CSI (csi_inputs)
+        return csi_inputs(sel, manifest)
     if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
         return cut_inputs(sel, manifest)
     if sel == "fasta":
@@ -213,6 +215,92 @@ def cut_inputs(sel, manifest):
                 f.write(data[:end])
             os.replace(path + ".part", path)
         out.append(dict(name=f"{how}_{name}", path=path, kind=sel, indexed=False, path2=""))
+    return out
+
+
+# BAMs with a CSI and no BAI, written once under harness/out/csi: links to the corpus's indexed BAMs with an index of the
+# oracle's, its bins of 2^14 bases or smaller or larger (more or fewer levels), and a BAM whose contig is too long for a
+# BAI. The name does not decide the format: one BAI is named .csi and one CSI .bai. csimp: the BAMs with a reference
+# ({ref}). csibad: a CSI cut inside its BGZF block, one cut and not compressed, and an empty one; csitext: one that is
+# text. What htslib prints for csibad ends in whatever errno was left (as in htslib#2240), so only its stdout, files and
+# exit status count.
+CSI_SHIFTS = [14, 9, 14, 17, 5, 20]
+# Reads past the contig's length in the header, which decides a CSI's levels: smaller bins cannot hold them.
+CSI_PAST_END = ("htslib-1.25__test__embed_del",)
+
+
+def _csi_big_sam():
+    """5,000 reads over a 2 Gb contig, some of them spliced over 60 kb, and a few on a short one and unplaced."""
+    seq, qual = "ACGT" * 10, "I" * 40
+    out = ["@HD\tVN:1.6\tSO:coordinate", "@SQ\tSN:chr1\tLN:2000000000", "@SQ\tSN:chr2\tLN:1000", "@SQ\tSN:chr3\tLN:900000000"]
+    for i in range(5000):
+        cigar = "20M60000N20M" if i % 7 == 0 else "40M"
+        out.append(f"r{i}\t{16 * (i % 2)}\tchr1\t{i * 399983 + 1}\t{i % 61}\t{cigar}\t*\t0\t0\t{seq}\t{qual}")
+    out += [f"s{i}\t0\tchr2\t{i * 9 + 1}\t60\t40M\t*\t0\t0\t{seq}\t{qual}" for i in range(100)]
+    out += [f"u{i}\t4\t*\t0\t0\t*\t*\t0\t0\t{seq}\t{qual}" for i in range(5)]
+    return "\n".join(out) + "\n"
+
+
+def csi_inputs(sel, manifest):
+    import gzip
+    d = os.path.join(OUT, "csi")
+    os.makedirs(d, exist_ok=True)
+
+    def make(name, src, index, ext=".csi"):
+        """name.bam -> src, and name.bam + ext as index(path) writes it."""
+        path = os.path.join(d, name + ".bam")
+        if os.path.islink(path) and os.readlink(path) != src:
+            os.remove(path)
+        if not os.path.exists(path):
+            os.symlink(src, path)
+        if not os.path.exists(path + ext):
+            index(path + ext + ".part")
+            os.replace(path + ext + ".part", path + ext)
+        return path
+
+    def csi(src, shift):
+        return lambda to: subprocess.run([ORACLE, "index", "-c", "-m", str(shift), "-o", to, src], check=True)
+
+    def write(data):
+        def w(to):
+            with open(to, "wb") as f:
+                f.write(data)
+        return w
+
+    def row(name, path, m):
+        return dict(name=f"csi_{name}", path=path, kind=sel, indexed=True, path2=m["path2"])
+
+    by_name = {m["name"]: m for m in manifest}
+    small = by_name["synth_small"]
+    if sel in ("csibad", "csitext"):
+        good = make("good", small["path"], csi(small["path"], 14)) + ".csi"
+        with open(good, "rb") as f:
+            z = f.read()
+        bad = {"text": b"not an index\n"} if sel == "csitext" else {
+            "cut": z[:len(z) // 2], "cutplain": gzip.decompress(z)[:200], "empty": b""}
+        return [row(k, make(k, small["path"], write(v)), small) for k, v in bad.items()]
+    if sel == "csimp":
+        rows = [m for m in manifest if m["kind"] == "mp" and m["indexed"]]
+    else:
+        rows = inputs_for(dict(inputs="indexed"), manifest)
+    out = []
+    for i, m in enumerate(rows):
+        s = CSI_SHIFTS[i % len(CSI_SHIFTS)]
+        if m["name"] in CSI_PAST_END:
+            s = 20
+        name = f"{m['kind']}_{m['name']}.m{s}"
+        out.append(row(name, make(name, m["path"], csi(m["path"], s)), m))
+    if sel == "csi":
+        with open(small["path"] + ".bai", "rb") as f:
+            bai = f.read()
+        out.append(row("bai_as_csi", make("bai_as_csi", small["path"], write(bai)), small))
+        out.append(row("csi_as_bai", make("csi_as_bai", small["path"], csi(small["path"], 14), ".bai"), small))
+        big = os.path.join(d, "big.src.bam")
+        if not os.path.exists(big):
+            subprocess.run([ORACLE, "view", "-b", "--no-PG", "-o", big + ".part", "-"], input=_csi_big_sam().encode(), check=True)
+            os.replace(big + ".part", big)
+        for s in (14, 20):
+            out.append(row(f"big.m{s}", make(f"big.m{s}", big, csi(big, s)), small))
     return out
 
 

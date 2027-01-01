@@ -5,6 +5,8 @@
 #            noeof (BAMs without their EOF block, indexed; noeofref: the one with a reference, {ref}),
 #            cut (BAMs cut inside a BGZF block: in a block's data or its header; derived under harness/out/cut),
 #            cutsam (BGZF SAM, likewise), cutvcf (BGZF VCF and BCF, likewise; cutvcfgz the VCF ones),
+#            csi (every indexed BAM with a CSI in place of its .bai, bins of 2^5 to 2^20 bases, and one with a 2 Gb contig),
+#            csimp (the mp/ BAMs, likewise, {ref}), csibad and csitext (the CSI cut or empty, or no index at all),
 #            sam/samgz (sorted/ and synth BAMs as plain and BGZF SAM; samall both, samidx the BGZF ones with a .bai,
 #            samsynth synth/small.bam as both), sambad (malformed SAM), mpsam (mp/ as BGZF SAM, indexed, {ref}),
 #            samchunk (SAM over many 240,000-byte chunks: a bad line deep in, a last line at a chunk's end;
@@ -1727,3 +1729,23 @@ view_c_bad_q	1	once	files_err	view -c -q X {data}/smp/edge.bam
 view_bad_m	1	once	files_err	view -m X {data}/smp/edge.bam
 view_c_bad_m	1	once	files_err	view -c -m X {data}/smp/edge.bam
 view_c_bad_q_out	1	once	files_err	view -c -q X -o {o:n.txt} {data}/smp/edge.bam
+
+# A BAM whose only index is a CSI, as --write-index leaves it by default: regions, region lists, idxstats, coverage and
+# mpileup read it as they read a BAI (derived under harness/out/csi, harness/diff.py csi_inputs).
+csi_view_region	1	csi	files_err	view {in} {region}
+csi_view_regions2	1	csi	files_err	view {in} {regions2}
+csi_view_region_c_threads	1	csi	files_err	view -@ 2 -c {in} {region}
+csi_view_M_regions2	1	csi	files_err	view -M {in} {regions2}
+csi_view_M_L	1	csi	files_err	view -c -M -L {viewbed} {in}
+csi_view_start	1	csi	files_err	view -c {in} .
+csi_idxstats	1	csi	files_err	idxstats {in}
+csi_idxstats_X	1	csi	files_err	idxstats -X {in} {in}.csi
+csi_coverage_r	8	csi	files_err	coverage -r {mregion} {in}
+csi_mpileup_r	5	csimp	files_err	mpileup -f {ref} -r {mregion} {in}
+csi_bmpileup_r	5	csimp	files_err	bcftools mpileup --no-version -f {ref} -r {mregion} {in}
+csibad_view_region	1	csibad	files	view -c {in} chr1
+csibad_idxstats	1	csibad	files	idxstats {in}
+csitext_view_region	1	csitext	files_err	view -c {in} chr1
+csitext_view_M	1	csitext	files_err	view -c -M {in} chr1 chr2
+csitext_idxstats	1	csitext	files_err	idxstats {in}
+csitext_coverage_r	8	csitext	files_err	coverage -r chr1 {in}
