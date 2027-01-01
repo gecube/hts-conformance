@@ -223,7 +223,8 @@ the slice MD5 check, the .crai byte-identical to `samtools index`, region querie
 fqzcomp and the name tokenizer crate-private, and its record decoding has noodles#529. bzip2 blocks go through the
 platform's libbz2, as the oracle's do; LZMA blocks are refused (the oracle is built without lzma). The reference is
 looked up in htslib's order (`-T`/`reference=`, the @SQ M5 in REF_CACHE and local REF_PATH directories, the @SQ UR
-file), never over the network, and REF_CACHE is never written. merge and reheader refuse CRAM input. Speed on
+file), never over the network, and REF_CACHE is never written. reheader refuses CRAM input, and merge did up to samtools-rs 0.2.4
+(`cram_merge_*`, 22 cases). Speed on
 `mp_synth_M.v31.cram` (207k reads), port against samtools: `view -c` 16 against 18 ms, `view -u` 145 against 112 ms
 (htslib decodes rANS 32x16 with NEON), `bcftools mpileup -f` 1.28 against 1.32 s.
 

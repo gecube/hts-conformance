@@ -110,8 +110,8 @@ malformed) has its own cases in slices 1, 2 and 5 (the Go port does not read SAM
   port).
 - Slice 6: CRAM input (Rust port). htslib's own CRAM test files written as CRAM 2.1, 3.0 and 3.1
   (profiles, several slices and containers, embed_ref, no_ref, multi-ref), slice 3's and slice 5's BAMs as CRAM; `view`,
-  `index`, `idxstats`, `flagstat`, `quickcheck`, `collate | fastq` as GenACGT unpacks a lab's CRAM, `sort`, `fixmate`,
-  `markdup`, `mpileup`/`call`, and samtools `mpileup`.
+  `index`, `idxstats`, `flagstat`, `quickcheck`, `collate | fastq` as GenACGT unpacks a lab's CRAM, `sort`, `merge`,
+  `fixmate`, `markdup`, `mpileup`/`call`, and samtools `mpileup`.
 - Slice 7: minibwa r429 (Rust port) (the commit GenACGT ships), `index` (with and without `-l`) and
   `map` with GenACGT's arguments, on a synthetic genome made to be hard to map to (repeat families, satellite, STRs,
   segmental and X-transposed duplications, N gaps, IUPAC codes) and minibwa's own test data.
