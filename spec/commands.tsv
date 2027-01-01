@@ -1243,11 +1243,14 @@ mb_map	7	mbpe	stdout	minibwa map {ref} {in} {mate}
 mb_map_genacgt	7	mbpe	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1\tLB:lib1\tPL:ILLUMINA' -H {data}/mb/kit.hdr {ref} {in} {mate}
 mb_map_genacgt_K	7	mbpe	stdout	minibwa map -t 4 -Y -K 50m -R '@RG\tID:L1\tSM:S1\tLB:lib1\tPL:ILLUMINA' {ref} {in} {mate}
 mb_map_K2m	7	mbpe	stdout	minibwa map -t 2 -Y -K 2m {ref} {in} {mate}
+mb_map_mmap	7	mbpe	stdout	minibwa map -t 4 -Y --mmap {ref} {in} {mate}
+mb_map_mmap_lite	7	mbpe	stdout	minibwa map -t 4 -Y --mmap=lite {ref} {in} {mate}
 mb_map_se	7	mbse	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} {in}
 mb_map_stdin	7	mbil	stdout	minibwa map -t 4 -Y -R '@RG\tID:L1\tSM:S1' {ref} - <{in}
 mb_map_Hstr	7	mbse	stdout	minibwa map -Y -H '@CO\tone line' {ref} {in}
 mb_map_bad	7	mbbad	stdout	minibwa map {ref} {in}
 mb_map_noindex	7	once	exit	minibwa map {data}/mb/missing {data}/mb/se.fq
+mb_map_mmap_noindex	7	once	exit	minibwa map --mmap {data}/mb/missing {data}/mb/se.fq
 #   fuse_mb_*: the port's minibwa writing BAM itself (`map --rs-fixmate --rs-output-fmt bam,level=N [-o OUT]`, rs-
 #   options the C refuses), held to the chain of C tools it stands for, which the oracle runs (harness fuse_mb_args);
 #   compared decoded, the @PG lines aside: the chain adds one per program, the port has minibwa's only, with the rs-
