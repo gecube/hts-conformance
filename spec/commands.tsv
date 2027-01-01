@@ -7,6 +7,8 @@
 #            cutsam (BGZF SAM, likewise), cutvcf (BGZF VCF and BCF, likewise; cutvcfgz the VCF ones),
 #            csi (every indexed BAM with a CSI in place of its .bai, bins of 2^5 to 2^20 bases, and one with a 2 Gb contig),
 #            csimp (the mp/ BAMs, likewise, {ref}), csibad and csitext (the CSI cut or empty, or no index at all),
+#            idxedge (small BAM and BGZF SAM files an index can refuse, and contigs past 2^29 and 2^32; idxedgebam the
+#            BAM ones, idxedgelen the ones with a contig past 2^31, idxedgevcf the like as BCF and BGZF VCF),
 #            sam/samgz (sorted/ and synth BAMs as plain and BGZF SAM; samall both, samidx the BGZF ones with a .bai,
 #            samsynth synth/small.bam as both), sambad (malformed SAM), mpsam (mp/ as BGZF SAM, indexed, {ref}),
 #            samchunk (SAM over many 240,000-byte chunks: a bad line deep in, a last line at a chunk's end;
@@ -1749,3 +1751,67 @@ csitext_view_region	1	csitext	files_err	view -c {in} chr1
 csitext_view_M	1	csitext	files_err	view -c -M {in} chr1 chr2
 csitext_idxstats	1	csitext	files_err	idxstats {in}
 csitext_coverage_r	8	csitext	files_err	coverage -r chr1 {in}
+
+# samtools index -c and -m INT: the CSI of every BAM, sorted or not (an unsorted one is refused with the same messages),
+# with bins of 2^5 to 2^30 bases, threads, standard input and a BGZF SAM; an index is compared decompressed. Then the
+# index written is read with regions ("&&": one command after the other). -m 36 and above is not here: samtools never
+# ends on -m 36 (hts_adjust_csi_settings shifts past 64 bits), and samtools-rs refuses it.
+index_csi	1	all	files_err	index -c -o {o:x.csi} {in}
+index_csi_m5	1	all	files_err	index -m 5 -o {o:x.csi} {in}
+index_csi_m9_threads	1	all	files_err	index -@ 4 -c -m 9 -o {o:x.csi} {in}
+index_csi_m17	1	all	files_err	index --csi --min-shift 17 -o {o:x.csi} {in}
+index_csi_m20	1	indexed	files_err	index -m 20 {in} {o:x.csi}
+index_csi_m30	1	indexed	files_err	index -m 30 -c -o {o:x.csi} {in}
+index_csi_inplace	1	indexed	copy_idx	index -c {in}
+index_csi_M	1	synth	copy_idx	index -M -c -m 12 {in} {in}
+index_csi_stdin	1	synth	files_err	index -c - {o:x.csi} <{in}
+index_csi_pipe	1	synth	files_err	index -@ 2 -c -o {o:x.csi} - <|{in}
+index_bai_stdin	1	synth	files_err	index - {o:x.bai} <{in}
+index_csi_damaged	1	bad,noeof,cut	files_err	index -c -o {o:x.csi} {in}
+index_csi_damaged_m	1	bad,noeof,cut	files_err	index -m 14 -o {o:x.csi} {in}
+index_edge	1	idxedge	files_err	index -o {o:x.bai} {in}
+index_edge_threads	1	idxedgebam	files_err	index -@ 2 -o {o:x.bai} {in}
+index_edge_csi_threads	1	idxedgebam	files_err	index -@ 2 -c -o {o:x.csi} {in}
+index_edge_new_out	1	idxedge	files_err	index {in} {o:x.bai}
+index_edge_csi	1	idxedge	files_err	index -c -o {o:x.csi} {in}
+index_edge_csi_m5	1	idxedge	files_err	index -m 5 -o {o:x.csi} {in}
+index_edge_csi_m11_new_out	1	idxedge	files_err	index -m 11 {in} {o:x.csi}
+index_edge_csi_m35	1	idxedge	files_err	index -m 35 -o {o:x.csi} {in}
+sam_index_csi	1	samall	files_err	index -c -o {o:x.csi} {in}
+sam_index_csi_m8	1	samidx	files_err	index -m 8 -o {o:x.csi} {in}
+sam_index_csi_bad	1	sambad,cutsam	files_err	index -c -o {o:x.csi} {in}
+# A CRAM gets its .crai whatever -c and -m say.
+cram_index_csi	6	cramidx	files_err	index -c -m 5 -o {o:x.crai} {in}
+cram_index_csi_inplace	6	cramidx	copy_crai	index -c {in}
+# The last of -b, -c and -m decides; a min_shift of 0 or less is a BAI.
+index_c_b	1	synth	files_err	index -c -b -o {o:x.bai} {in}
+index_b_m	1	synth	files_err	index -b -m 14 -o {o:x.csi} {in}
+index_m0	1	synth	files_err	index -c -m 0 -o {o:x.bai} {in}
+index_m_negative	1	synth	files_err	index -m -3 -o {o:x.bai} {in}
+index_m_text	1	synth	files_err	index -m 14x -o {o:x.csi} {in}
+index_m_empty	1	synth	files_err	index -m '' -o {o:x.csi} {in}
+index_m_long	1	synth	files_err	index -m 2147483648 -o {o:x.csi} {in}
+index_no_dir	1	synth	files_err	index -c -o nodir/x.csi {in}
+index_missing	1	once	files_err	index -c -o {o:x.csi} nofile.bam
+index_directory	1	once	files_err	index -c -o {o:x.csi} {data}
+cram_index_no_dir	6	cramidx	files_err	index -c -o nodir/x.crai {in}
+# Two operands without -M: the second is the index only when it does not exist or is an index; a second BAM is refused
+# and keeps its bytes (the input is a private copy here).
+index_two_bams	1	synth	copy_idx	index {in} {in}
+index_csi_two_bams	1	synth	copy_idx	index -c {in} {in}
+index_two_crams	6	cramself	copy_crai	index {in} {in}
+index_over_index	1	synth	files_err	index -c -o {o:x.csi} {in} && index -m 5 {in} {o:x.csi} && index {in} {o:x.csi}
+index_over_list	1	synth	files_err	view -o {o:x.txt} {in} && index {in} {o:x.txt}
+# --write-index takes a CSI's levels from the contig lengths as BAM holds them (32 bits), index -c from the header.
+index_edge_wi_samgz	1	idxedgelen	files_err	view -h --write-index -O sam,level=1 -o {o:x.sam.gz} {in}
+index_edge_wi_bam	1	idxedgelen	files_err	view -b --write-index -o {o:x.bam} {in}
+bindex_edge	4	idxedgevcf	files_err	bcftools index -o {o:x.csi} {in}
+bindex_edge_m6	4	idxedgevcf	files_err	bcftools index -m 6 -o {o:x.csi} {in}
+bindex_edge_tbi	4	idxedgevcf	files_err	bcftools index -t -o {o:x.tbi} {in}
+# The index read back: beside its BAM (the private copy has no .bai), and by its name.
+index_csi_view_region	1	indexed	copy_idx	index -c {in} && view {in} {region}
+index_csi_m7_view_region	1	indexed	copy_idx	index -m 7 {in} && view -c {in} {region}
+index_csi_m19_view_regions2	1	indexed	copy_idx	index -m 19 {in} && view -M {in} {regions2}
+index_csi_sam_view_region	1	samidx	copy_idx	index -m 9 {in} && view -c {in} {region}
+index_csi_idxstats	1	indexed	files_err	index -c -m 10 -o {o:x.csi} {in} && idxstats -X {in} {o:x.csi}
+index_edge_view	1	idxedge	copy_idx	index -c {in} && view {in} c:2000000000-2000000100
