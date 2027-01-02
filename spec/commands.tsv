@@ -1754,6 +1754,89 @@ csitext_view_region	1	csitext	files_err	view -c {in} chr1
 csitext_view_M	1	csitext	files_err	view -c -M {in} chr1 chr2
 csitext_idxstats	1	csitext	files_err	idxstats {in}
 csitext_coverage_r	8	csitext	files_err	coverage -r chr1 {in}
+# --input-fmt-option filter=EXPR: the reader passes over the records the expression is not true for, in every command that
+# reads alignments and for every kind of input; the last one given counts; a bad expression fails at the first record, and
+# on an input without records not at all. On CRAM fastq, idxstats and view -c test the fields they decode only
+# (KNOWN_DISCREPANCIES.md row 32). markdup's filter keeps the last record of every input: one that does not pass
+# is written by samtools all the same (row 41, samtools#2464).
+infilter_view	1	all	stdout	view -h --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_view_threads	1	all	stdout	view -@ 2 --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_view_e	1	all	stdout	view --input-fmt-option 'filter=[NM]>0||flag.reverse' -e 'mapq<50' {in}
+infilter_view_last	1	all	stdout	view --input-fmt-option filter=0 --input-fmt-option 'FILTER=mapq>=20' {in}
+infilter_view_noval	1	all	stdout	view -c --input-fmt-option filter {in}
+infilter_view_b	1	all	out_bam	view -b --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -o {out} {in}
+infilter_view_c	1	all	stdout	view -c --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_view_region	1	indexed	stdout	view --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {region}
+infilter_view_regions2	1	indexed	stdout	view --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {regions2}
+infilter_view_M_regions2	1	indexed	stdout	view -M --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {regions2}
+infilter_view_library	1	all	stdout	view --input-fmt-option 'filter=library=="lib1"' {in}
+infilter_view_syntax	1	all	files_err	view --input-fmt-option 'filter=mapq>' {in}
+infilter_view_type	1	all	files_err	view --input-fmt-option 'filter=length([NM])>0||!exists([NM])' {in}
+infilter_flagstat	1	all,samall	stdout	flagstat --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_flagstat_syntax	1	synth	files_err	flagstat --input-fmt-option 'filter=mapq>' {in}
+infilter_idxstats	1	all	stdout	idxstats --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_idxstats_noidx	1	once	files_err	idxstats --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {data}/smp/noidx.bam
+infilter_sam_view	1	samall	stdout	view -h --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_sam_region	1	samidx	stdout	view --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {region}
+infilter_sort	2	all	out_bam	sort --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -o {out} {in}
+infilter_sort_n_tmp	2	synth	out_bam	sort -n -m 1M --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -T {tmp} -o {out} {in}
+infilter_sort_syntax	2	synth	files_err	sort --input-fmt-option 'filter=mapq>' -o {o:x.bam} {in}
+infilter_merge	2	lanes	out_bam	merge --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -o {out} {in} {in2}
+infilter_merge_sam	2	samall	out_bam	merge -s 42 --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -o {out} {in} {in}
+infilter_merge_syntax	2	lanes	files_err	merge --no-PG --input-fmt-option 'filter=mapq>' -o {o:x.bam} {in} {in2}
+infilter_merge_bad	2	once	files_err	merge --input-fmt-option nonsense=1 -o {o:x.bam} {data}/smp/edge.bam
+infilter_collate	3	pe,all	out_bam	collate --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -o {out} {in} {rtmp}
+infilter_collate_f	3	pe	stdout_bam	collate -f -u -O --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {rtmp}
+infilter_fixmate	3	pe,all	files_err	fixmate -m --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {o:x.bam}
+infilter_markdup	3	md	files	markdup --no-PG --input-fmt-option 'filter=mapq>=20||flag.unmap||flag.reverse' -f {o:md.txt} -T {rtmp} {in} {o:x.bam}
+infilter_markdup_S	3	md	files	markdup -S --no-PG --input-fmt-option 'filter=mapq>=20||flag.unmap||flag.reverse' -f {o:md.txt} -T {rtmp} {in} {o:x.bam}
+infilter_markdup_sam	3	md	files	markdup -r --no-PG -O sam --input-fmt-option 'filter=mapq>=20||flag.unmap||flag.reverse' -T {rtmp} {in} {o:x.sam}
+infilter_fastq	3	pe,all	files_err	fastq -N --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -0 {o:0.fq} -1 {o:1.fq} -2 {o:2.fq} -s {o:s.fq} {in}
+infilter_fastq_syntax	3	synth	files_err	fastq --input-fmt-option 'filter=mapq>' -0 {o:0.fq} {in}
+infilter_fasta	3	pe	stdout	fasta -n --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_import	3	fastq	out_bam	import --no-PG --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -0 {in} -o {out}
+infilter_mpileup	5	mp	stdout	mpileup --input-fmt-option 'filter=mapq>=30&&!flag.reverse' -f {ref} {in}
+infilter_mpileup_region	5	mp	stdout	mpileup --input-fmt-option 'filter=mapq>=30&&!flag.reverse' -r {region} -f {ref} {in}
+infilter_coverage	8	all	stdout	coverage --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_coverage_region	8	indexed	stdout	coverage --input-fmt-option 'filter=mapq>=20&&!flag.unmap' -r {mregion} {in}
+infilter_cram_view	6	cram	stdout	view -h --no-PG --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_view_c	6	cram	stdout	view -c --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_view_c_e	6	cram	stdout	view -c -e 'flag.read1' --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_flagstat	6	cram	stdout	flagstat --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_idxstats	6	cram	stdout	idxstats --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_fastq	6	cram	stdout	fastq -N --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_coverage	6	cram	stdout	coverage --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_sort	6	cram	stdout	sort --no-PG -O sam --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_threads	6	cram	stdout	view -@ 3 --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in}
+infilter_cram_region	6	cramidx	stdout	view --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {region}
+infilter_cram_M	6	cramidx	stdout	view -M --reference {ref} --input-fmt-option 'filter=mapq>=20&&!flag.unmap' {in} {regions2}
+infilter_cram_mpileup	6	crammp	stdout	mpileup --input-fmt-option 'filter=mapq>=30&&!flag.reverse' -f {ref} {in}
+# samtools merge of CRAM inputs, alone and with BAM and SAM; the CRAM inputs with the same targets share their reference.
+# The CRAM written (cram_merge_cram*) is compared byte for byte, without -@: with threads samtools' own bytes vary.
+cram_merge	6	cram	out_bam	merge --no-PG -s 42 --reference {ref} -o {out} {in} {in}
+cram_merge_one	6	cram	stdout	merge --no-PG -O sam --reference {ref} -o - {in}
+cram_merge_cp	6	cram	out_bam	merge -c -p --no-PG --reference {ref} -o {out} {in} {in}
+cram_merge_n	6	crampe	out_bam	merge -n --no-PG -s 42 -o {out} {in} {in}
+cram_merge_threads	6	cram	out_bam	merge -@ 4 --no-PG -s 42 --reference {ref} -o {out} {in} {in}
+cram_merge_self	6	cramself	files_err	merge --no-PG -s 42 -o {o:x.bam} {in} {in}
+cram_merge_stdin	6	cram	stdout_bam	merge -u --no-PG -s 42 --reference {ref} -o - - {in} <{in}
+cram_merge_wi	6	cram	files	merge -c -p --no-PG --write-index --reference {ref} -o {o:x.bam}##idx##{o:x.bam.bai} {in} {in}
+cram_merge_cram	6	cram	files_bytes	merge --no-PG -s 42 --write-index --reference {ref} -o {o:x.cram} {in} {in}
+cram_merge_cram_noref	6	cram	files_bytes	merge --no-PG -s 42 --reference {ref} -O cram,version=3.0 --output-fmt-option no_ref=1 -o {o:x.cram} {in} {in}
+cram_merge_cram_self	6	cramself	files_bytes	merge --no-PG -s 42 -O cram -o {o:x.cram} {in} {in}
+cram_merge_cram_threads	6	crampe	out_bam	merge -@ 2 --no-PG -s 42 --reference {data}/mp/synth.fa -O bam -o {out} {in} {in}
+cram_merge_bam	2	lanes	files_bytes	merge --no-PG -O cram --write-index -o {o:x.cram} {in} {in2}
+cram_merge_parts	6	once	files_bytes	merge --no-PG -s 42 --write-index -o {o:x.cram} {data}/catcram/p1.v30.cram {data}/catcram/p2.v31.cram {data}/catcram/p3.v31.cram
+cram_merge_rg	6	once	files_bytes	merge --no-PG -s 42 -o {o:x.cram} {data}/catcram/rgA.cram {data}/catcram/rgB.cram {data}/catcram/rgnone.cram
+cram_merge_mixed	6	once	files	merge --no-PG -s 42 -o {o:x.bam} {data}/catcram/rgA.cram {data}/mp/synth_M.bam {data}/catcram/rgB.cram
+cram_merge_mixed_bam_first	6	once	files	merge --no-PG -s 42 -o {o:x.bam} {data}/mp/synth_M.bam {data}/catcram/rgA.cram
+cram_merge_targets	6	once	files	merge --no-PG -s 42 -o {o:x.bam} {data}/catcram/rgA.cram {data}/cram/c1#bounds.noref.cram {data}/catcram/rgB.cram
+cram_merge_short_ref	6	once	files_err	merge --no-PG --reference {data}/smp/ref.fa -o {o:x.bam} {data}/smp/edge.cram {data}/smp/edge2.bam
+cram_merge_noref	6	once	files_err	merge --no-PG --reference {o:missing.fa} -o {o:x.bam} {data}/smp/edge.cram
+cram_merge_noeof	6	cramnoeof	files_err	merge --no-PG -s 42 --reference {ref} -o {o:x.bam} {in} {in}
+cram_merge_cut	6	cramcut	files_err	merge --no-PG -s 42 --reference {ref} -o {o:x.bam} {in}
+merge_input_fmt	2	once	files_err	merge --input-fmt bam -o {o:x.bam} {data}/smp/edge.bam
+merge_missing	2	once	files_err	merge -o {o:x.bam} {data}/smp/edge.bam {o:missing.bam}
 
 # samtools index -c and -m INT: the CSI of every BAM, sorted or not (an unsorted one is refused with the same messages),
 # with bins of 2^5 to 2^30 bases, threads, standard input and a BGZF SAM; an index is compared decompressed. Then the
