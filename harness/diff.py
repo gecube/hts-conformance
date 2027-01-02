@@ -170,6 +170,8 @@ def inputs_for(case, manifest):
         return [m for m in samchunk_inputs() if "_bad." in m["name"]]
     if sel in ("csi", "csimp", "csibad", "csitext"):  # BAMs whose only index is a CSI (csi_inputs)
         return csi_inputs(sel, manifest)
+    if sel in IDXEDGE_SETS:  # what an index can refuse, and contigs past 2^29 and 2^32 (idxedge_inputs)
+        return [m for m in idxedge_inputs() if re.search(IDXEDGE_SETS[sel], m["name"])]
     if sel in CUT:  # BGZF data cut inside a block, as found or derived (cut_inputs)
         return cut_inputs(sel, manifest)
     if sel == "fasta":
@@ -301,6 +303,71 @@ def csi_inputs(sel, manifest):
             os.replace(big + ".part", big)
         for s in (14, 20):
             out.append(row(f"big.m{s}", make(f"big.m{s}", big, csi(big, s)), small))
+    return out
+
+
+# Small inputs for samtools index, each as BAM and BGZF SAM, written once under harness/out/idxedge by the oracle: a read
+# past 2^29, where a BAI ends; one past its contig's end, which a CSI made for that length cannot hold; reads out of
+# order, of a contig in two places, after the reads without a position; none at all; contigs of 1e11 bases (a length BAM
+# has no room for), 3e9 and 3e14 (more than nine levels of 2^14); and the BAM in plain gzip and not compressed at all.
+# The first five also as BCF and BGZF VCF, for bcftools index (without the reads that have no position).
+IDXEDGE = {
+    "past29": ([("c", 10**9), ("d", 1000)], ["c 600000000 5M", "d 7 5M"]),
+    "pastend": ([("c", 100), ("d", 1000)], ["c 60000 5M"]),
+    "unsorted": ([("c", 1000)], ["c 100 5M", "c 60 5M"]),
+    "split": ([("c", 1000), ("d", 1000)], ["d 1 5M", "c 60 5M", "d 60 5M"]),
+    "nocoor": ([("c", 1000)], ["* 0 *", "c 60 5M"]),
+    "noreads": ([("c", 1000)], []),
+    "unplaced": ([("c", 1000)], ["* 0 *", "* 0 *"]),
+    "len1e11": ([("c", 10**11)], ["c 60 5M", "c 2000000000 5M"]),
+    "len3e9": ([("c", 3 * 10**9)], ["c 60 5M", "c 2000000000 5M"]),
+    "len3e14": ([("c", 3 * 10**14)], ["c 60 5M", "c 2000000000 5M"]),
+    "ends": ([("c", 1 << 26), ("d", 16384)], ["c 1 5M", "c 16380 5M", "c 16384 5M", "c 16385 5M", "c 131070 5M100000N5M",
+                                              "c 131073 5M", "c 67108860 5M", "d 1 5M", "d 16380 5M", "* 0 *"]),
+}
+
+
+IDXEDGE_SETS = {"idxedge": r"\.(bam|sam\.gz)$", "idxedgebam": r"\.bam$", "idxedgelen": r"^len.*\.(bam|sam\.gz)$",
+                "idxedgevcf": r"\.(bcf|vcf\.gz)$"}
+
+
+def idxedge_inputs():
+    import gzip
+    d = os.path.join(OUT, "idxedge")
+    os.makedirs(d, exist_ok=True)
+    out = []
+
+    def write(name, data):
+        path = os.path.join(d, name)
+        if not os.path.exists(path):
+            with open(path + ".part", "wb") as f:
+                f.write(data())
+            os.replace(path + ".part", path)
+        out.append(dict(name=name, path=path, kind="idxedge", indexed=False, path2=""))
+        return path
+
+    for name, (refs, reads) in IDXEDGE.items():
+        sam = ["@HD\tVN:1.6\tSO:coordinate"] + [f"@SQ\tSN:{n}\tLN:{l}" for n, l in refs]
+        for i, r in enumerate(reads):
+            ref, pos, cigar = r.split()
+            n = 10 if "N" in cigar else 5
+            sam.append(f"r{i}\t{4 if ref == '*' else 16 * (i % 2)}\t{ref}\t{pos}\t9\t{cigar}\t*\t0\t0\t{'ACGTA' * (n // 5)}\t*")
+        sam = ("\n".join(sam) + "\n").encode()
+        for ext, opts in ((".bam", ["-b"]), (".sam.gz", ["-h", "-O", "sam,level=6"])):
+            write(name + ext, lambda: subprocess.run([ORACLE, "view", "--no-PG"] + opts + ["-"], input=sam,
+                                                     stdout=subprocess.PIPE, check=True).stdout)
+    for name, (refs, reads) in list(IDXEDGE.items())[:5]:
+        vcf = ["##fileformat=VCFv4.2"] + [f"##contig=<ID={n},length={l}>" for n, l in refs]
+        vcf += ["#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO"]
+        vcf += ["\t".join(r.split()[:2] + [".", "A", "C", ".", ".", "."]) for r in reads if r[0] != "*"]
+        vcf = ("\n".join(vcf) + "\n").encode()
+        for ext, opt in ((".bcf", "-Ob"), (".vcf.gz", "-Oz")):
+            write(name + ext, lambda: subprocess.run([ORACLE_BCF, "view", "--no-version", opt, "-"], input=vcf,
+                                                     stdout=subprocess.PIPE, check=True).stdout)
+    with open(os.path.join(d, "ends.bam"), "rb") as f:
+        raw = gzip.decompress(f.read())
+    write("ends.raw.bam", lambda: raw)
+    write("ends.gzip.bam", lambda: gzip.compress(raw, mtime=0))
     return out
 
 
@@ -918,9 +985,14 @@ def run(binary, args, m, work, timeout, shared, copy):
             "{samples}": shared.get("samples", ""), "{flist}": shared.get("flist", ""), "{ref}": m.get("path2", ""),
             "{mate}": mate_of(inp)}
     subs.update({k: v for k, v in shared.items() if k.startswith("{gx_")})
-    # A pipeline: stages split on a bare "|"; every stage runs the implementation under test.
-    stages = [[]]
+    # A pipeline: stages split on a bare "|"; every stage runs the implementation under test. Pipelines split on a
+    # bare "&&" run one after the other, as in a shell, until one fails; their stdout and stderr follow each other.
+    chain = [[[]]]
     for a in shlex.split(args):
+        if a == "&&":
+            chain.append([[]])
+            continue
+        stages = chain[-1]
         if a == "|":
             stages.append([])
             continue
@@ -928,53 +1000,57 @@ def run(binary, args, m, work, timeout, shared, copy):
         for k, v in subs.items():
             a = a.replace(k, v)
         stages[-1].append(a)
-    argv = [binary] + stages[0]
     t = time.monotonic()
-    procs, errs, readers = [], [], []
-    feeder = None
-    with open(stdin_path, "rb") if stdin_path else open(os.devnull, "rb") as stdin, open(stdout_path, "wb") as so:
-        prev = subprocess.PIPE if stdin_pipe else stdin
-        for i, st in enumerate(stages):
-            last = i == len(stages) - 1
-            # argv[0] is the tool's own name for every implementation: samtools writes argv[0] into @PG CL.
-            # A stage that starts with a tool name runs that tool of the implementation (its sibling binary).
-            tool, exe = "samtools", binary
-            if st and st[0] in TOOLS:
-                tool, st = st[0], st[1:]
-                exe = os.path.join(os.path.dirname(binary), tool)
-            p = subprocess.Popen([tool] + st, executable=exe, stdin=prev, stdout=so if last else subprocess.PIPE,
-                                 stderr=subprocess.PIPE, cwd=work)
-            if i == 0 and stdin_pipe:
-                feeder = threading.Thread(target=feed, args=(stdin, p.stdin))
-                feeder.start()
-            elif prev is not stdin:
-                prev.close()  # the next stage holds it now
-            prev = p.stdout
-            procs.append(p)
-            e = []
-            errs.append(e)
-            r = threading.Thread(target=lambda p=p, e=e: e.append(p.stderr.read()))
-            r.start()
-            readers.append(r)
-        killed = []
-        timer = threading.Timer(timeout, lambda: (killed.append(1), [q.kill() for q in procs]))
-        timer.start()
-        codes, rss = [], 0
-        for p in procs:
-            _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS
-            p.returncode = os.waitstatus_to_exitcode(status)
-            codes.append(p.returncode)
-            rss = max(rss, usage.ru_maxrss * RSS_UNIT)
-        timer.cancel()
-        for r in readers:
-            r.join()
-        if feeder:
-            feeder.join()
+    errs, codes, rss, killed = [], [], 0, []
+    for n, stages in enumerate(chain):
+        if n and (killed or any(codes)):
+            break
+        procs, readers = [], []
+        feeder = None
+        first = n == 0  # the input is the first pipeline's stdin
+        with open(stdin_path, "rb") if stdin_path and first else open(os.devnull, "rb") as stdin, \
+                open(stdout_path, "wb" if first else "ab") as so:
+            prev = subprocess.PIPE if stdin_pipe and first else stdin
+            for i, st in enumerate(stages):
+                last = i == len(stages) - 1
+                # argv[0] is the tool's own name for every implementation: samtools writes argv[0] into @PG CL.
+                # A stage that starts with a tool name runs that tool of the implementation (its sibling binary).
+                tool, exe = "samtools", binary
+                if st and st[0] in TOOLS:
+                    tool, st = st[0], st[1:]
+                    exe = os.path.join(os.path.dirname(binary), tool)
+                p = subprocess.Popen([tool] + st, executable=exe, stdin=prev, stdout=so if last else subprocess.PIPE,
+                                     stderr=subprocess.PIPE, cwd=work)
+                if i == 0 and stdin_pipe and first:
+                    feeder = threading.Thread(target=feed, args=(stdin, p.stdin))
+                    feeder.start()
+                elif prev is not stdin:
+                    prev.close()  # the next stage holds it now
+                prev = p.stdout
+                procs.append(p)
+                e = []
+                errs.append(e)
+                r = threading.Thread(target=lambda p=p, e=e: e.append(p.stderr.read()))
+                r.start()
+                readers.append(r)
+            timer = threading.Timer(timeout, lambda: (killed.append(1), [q.kill() for q in procs]))
+            timer.start()
+            for p in procs:
+                _, status, usage = os.wait4(p.pid, 0)  # this child's own peak RSS
+                p.returncode = os.waitstatus_to_exitcode(status)
+                codes.append(p.returncode)
+                rss = max(rss, usage.ru_maxrss * RSS_UNIT)
+            timer.cancel()
+            for r in readers:
+                r.join()
+            if feeder:
+                feeder.join()
     code = "timeout" if killed else (codes[0] if len(codes) == 1 else tuple(codes))
     secs = time.monotonic() - t
     stderr = b"".join(e[0] if e else b"" for e in errs)
     return dict(code=code, stdout=stdout_path, stderr=stderr, out=out_path, in_path=in_path,
-                argv=[binary] + [x for st in stages for x in (["|"] if st is not stages[0] else []) + st],
+                argv=[binary] + [x for n, stages in enumerate(chain) for i, st in enumerate(stages)
+                                 for x in (["|"] if i else ["&&"] if n else []) + st],
                 secs=secs, rss=rss, work=work)
 
 
