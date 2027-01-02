@@ -492,6 +492,13 @@ bv_e_altstar_Ou	4	vcfall	stdout_vcf	bcftools view --no-version -e 'ALT="<*>"' -O
 bpipe_gvcf_variants	4	vcfall	files	bcftools view --no-version -e 'ALT="<*>"' -Ou {in} | bcftools view --no-version -a -v snps,indels,mnps,other -Oz -o {o:variants.vcf.gz}
 bv_H	4	vcfevery	stdout	bcftools view -H {in}
 bv_Oz_o	4	vcfall	files	bcftools view --no-version -Oz -o {o:out.vcf.gz} {in}
+# --threads: the same bytes with any number
+bv_Oz_threads	4	vcfall	files	bcftools view --no-version --threads 3 -Oz -o {o:out.vcf.gz} {in}
+bv_Ob_threads	4	vcfall	files	bcftools view --no-version --threads 2 -Ob -o {o:out.bcf} {in}
+bv_R3_threads	4	vcfidx	files	bcftools view --no-version --threads 2 -R {reg3} -Ob -o {o:out.bcf} {in}
+bf_Ob_threads	4	vcfall	files	bcftools filter --no-version --threads 2 -s LOW -e 'QUAL<20' -Ob -o {o:out.bcf} {in}
+bcat_Oz_threads	4	vcfall	files	bcftools concat --no-version --threads 2 -Oz -o {o:out.vcf.gz} {in}
+bindex_threads	4	vcfidx	files	bcftools index -f --threads 3 -o {o:x.csi} {in}
 bfilter_S_dp	4	vcfall	stdout	bcftools filter --no-version -S . -e 'FMT/DP<10' -Ov {in}
 bv_plain	4	vcfevery	stdout	bcftools view --no-version {in}
 cut_bv	4	cutvcf	files_err	bcftools view --no-version -Ov {in}
@@ -515,6 +522,20 @@ bv_R2	4	vcfidx	stdout	bcftools view --no-version -R {reg2} {in}
 bv_Rbed	4	vcfidx	stdout	bcftools view --no-version -R {regbed} {in}
 bv_T3	4	vcfall	stdout	bcftools view --no-version -T {reg3} {in}
 bv_Tbed	4	vcfall	stdout	bcftools view --no-version -T {regbed} {in}
+# --regions-overlap and --targets-overlap: view, query, filter and call take them, by number and by name
+bv_r2_ov0	4	vcfidx	stdout	bcftools view --no-version --regions-overlap 0 -r {regions2c} {in}
+bv_r2_ov2	4	vcfidx	stdout	bcftools view --no-version --regions-overlap 2 -r {regions2c} {in}
+bv_R3_ovpos	4	vcfidx	stdout	bcftools view --no-version --regions-overlap pos -R {reg3} {in}
+bv_R3_ovvariant	4	vcfidx	stdout	bcftools view --no-version --regions-overlap Variant -R {reg3} {in}
+bv_T3_ov1	4	vcfall	stdout	bcftools view --no-version --targets-overlap 1 -T {reg3} {in}
+bv_T3_ov2	4	vcfall	stdout	bcftools view --no-version --targets-overlap 2 -T {reg3} {in}
+bv_T_excl_ov1	4	vcfall	stdout	bcftools view --no-version --targets-overlap record -T ^{reg2} {in}
+bv_rT_ov	4	vcfidx	stdout	bcftools view --no-version --regions-overlap 0 --targets-overlap 2 -R {reg2} -T {reg3} {in}
+bq_R3_ov0	4	vcfidx	stdout	bcftools query --regions-overlap 0 -R {reg3} -f '%CHROM\t%POS\t%REF\n' {in}
+bq_T3_ov2	4	vcfall	stdout	bcftools query --targets-overlap 2 -T {reg3} -f '%CHROM\t%POS\t%REF\n' {in}
+bf_R3_ov0	4	vcfidx	stdout	bcftools filter --no-version --regions-overlap 0 -e 'QUAL<20' -R {reg3} {in}
+bf_T3_ov1	4	vcfall	stdout	bcftools filter --no-version --targets-overlap 1 -e 'QUAL<20' -T {reg3} {in}
+bv_ov_bad	4	vcfidx	files_err	bcftools view --regions-overlap 3 -r {regions2c} {in}
 bv_T_excl	4	vcfall	stdout	bcftools view --no-version -T ^{reg2} {in}
 bv_S	4	vcfall	stdout	bcftools view --no-version -S {samples} {in}
 bv_G	4	vcfall	stdout	bcftools view --no-version -G {in}
